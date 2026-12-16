@@ -1,0 +1,6 @@
+interface:
+  display_name: "系统技术设计"
+  short_description: "从产品需求逐阶段编写、续写或校验可供技术评审和 AI 实施的设计文档"
+  default_prompt: "用 $tech-design-write 根据当前 PRD 和项目现状分阶段编写系统技术设计，每阶段核对需求并保存进度。"
+policy:
+  allow_implicit_invocation: true

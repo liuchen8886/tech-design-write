@@ -1,0 +1,71 @@
+#!/usr/bin/env node
+import { readFileSync, writeFileSync, renameSync, statSync, unlinkSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { parseArgs } from 'node:util'
+import { inspect, withStatus } from './check-design.mjs'
+
+const help = `用法  node scripts/design-check.mjs <设计目录> <检查方式>
+  --stage 1..6       检查本阶段和前置记录
+  --context slug     检查指定上下文及其契约
+  --fingerprint      输出设计及依据指纹，不执行送审
+  --final            校验全套设计和当前内容复核依据
+    --write-report   仅更新 verification.md 的自动化区域
+    --submit         最终检查通过后写入送审凭据，并转为待评审
+默认只读。退出码 0 通过，1 校验发现问题，2 参数、执行或写入错误。`
+
+function replace(doc, content) {
+  if (readFileSync(doc.path,'utf8') !== doc.text) throw Error(doc.name+' 已被其他编辑者修改，请重新检查')
+  const tmp = doc.path+'.'+randomUUID()+'.tmp'
+  writeFileSync(tmp,content,{flag:'wx',mode:statSync(doc.path).mode})
+  try { renameSync(tmp,doc.path) } catch (e) { unlinkSync(tmp); throw e }
+}
+
+function run() {
+  const {values:opt,positionals} = parseArgs({allowPositionals:true,options:{
+    stage:{type:'string'}, context:{type:'string'}, final:{type:'boolean'},
+    fingerprint:{type:'boolean'}, 'write-report':{type:'boolean'}, submit:{type:'boolean'},
+    help:{type:'boolean',short:'h'}
+  }})
+  if (opt.help) { console.log(help); return 0 }
+  if (positionals.length!==1 || [opt.stage,opt.context,opt.final,opt.fingerprint].filter(Boolean).length!==1 ||
+      (opt.stage!==undefined && !/^[1-6]$/.test(opt.stage)) ||
+      (opt.context!==undefined && !/^[a-z][a-z0-9-]*$/i.test(opt.context)) ||
+      ((opt['write-report'] || opt.submit) && !opt.final)) throw Error(help)
+  const root = resolve(positionals[0])
+  const config = {stage:opt.context?5:Number(opt.stage||6), context:opt.context,
+    final:Boolean(opt.final),fingerprintOnly:Boolean(opt.fingerprint)}
+  const result = inspect(root,config)
+  const {errors,warnings,report,main,block,fingerprint,status} = result
+  if (opt.submit && !['设计中','评审修改中'].includes(status))
+    errors.push('仅允许从设计中或评审修改中提交，请核对当前状态')
+  if (opt.fingerprint && !errors.length) { console.log(fingerprint); return 0 }
+  const lines = [
+    ...errors.map(s=>'FAIL '+s), ...warnings.map(s=>'WARN '+s),
+    'INFO '+(result.summary || '校验输入')+'，FAIL '+errors.length+'，WARN '+warnings.length
+  ]
+  console.log(lines.join('\n'))
+  if (opt.fingerprint) return 1
+  if ((opt['write-report'] || opt.submit) && block && !errors.length) {
+    // Re-read all inputs before committing. Write the receipt before changing status.
+    const fresh = inspect(root,config)
+    if (fresh.errors.length || fresh.fingerprint!==fingerprint || fresh.status!==status ||
+        fresh.report.text!==report.text) throw Error('校验过程中输入变化，请重试')
+    const receipt = opt.submit ? fingerprint : result.receipt
+    const body = ['最终自动校验通过 '+new Date().toISOString(), '设计指纹 '+fingerprint,
+      ...lines, ...(receipt?['送审凭据 '+receipt]:[])].join('\n\n')
+    const pending = withStatus(main.text,'待评审')
+    if (opt.submit && pending===main.text) throw Error('无法确定要更新的状态字段')
+    replace(report,block.replace(body))
+    if (opt.submit) {
+      replace(main,pending)
+      console.log('INFO 当前设计已进入待评审，仍需人工技术评审')
+    }
+  }
+  return errors.length?1:0
+}
+
+try { process.exitCode = run() } catch (err) {
+  console.error('ERROR '+err.message)
+  process.exitCode = 2
+}
