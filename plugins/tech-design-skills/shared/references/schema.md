@@ -37,11 +37,12 @@
 
 ## 检查命令
 
-使用 Node.js 18.3+ 和内置模块。下列 shell 函数仅为缩短示例，先将 `SKILL_DIR` 和 `DIR` 设置为实际目录。
+使用 Node.js 18.3+ 和内置模块。`SKILL_DIR` 取当前入口 `SKILL.md` 所在目录，`DIR` 取业务设计目录，均用实际绝对路径。先进入入口的真实目录再向上定位共享脚本，避免软链接路径中的 `..` 指向错误位置。
 
 ```sh
+PLUGIN_ROOT=$(cd -P "$SKILL_DIR" && cd ../.. && pwd -P)
 check_technical_design() {
-  node "$SKILL_DIR/scripts/design-check.mjs" "$DIR" "$@"
+  node "$PLUGIN_ROOT/shared/scripts/design-check.mjs" "$DIR" "$@"
 }
 check_technical_design --stage 2
 check_technical_design --context approval

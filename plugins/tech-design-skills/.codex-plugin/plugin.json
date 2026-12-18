@@ -1,0 +1,25 @@
+{
+  "name": "tech-design-skills",
+  "version": "1.0.0",
+  "description": "从 PRD 到可实施规格，提供设计向导、六阶段创作、设计验证、独立技术评审与增量修订。",
+  "repository": "https://github.com/liuchen8886/tech-design-write",
+  "keywords": [
+    "architecture",
+    "technical-design",
+    "review",
+    "verification",
+    "ddd",
+    "uml"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Tech Design Skills",
+    "shortDescription": "技术设计向导、创作、验证、评审与修订",
+    "longDescription": "以同一份 Markdown 设计衔接业务需求、技术评审和 AI 实施。支持增量变更、跨会话续写与可追溯的送审校验。",
+    "category": "Engineering",
+    "capabilities": [
+      "Read",
+      "Write"
+    ]
+  }
+}

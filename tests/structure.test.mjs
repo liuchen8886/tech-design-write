@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { inspect } from '../scripts/check-design.mjs'
+import { inspect } from '../plugins/tech-design-skills/shared/scripts/check-design.mjs'
 
 const fixture = new URL('fixtures/withdrawal/', import.meta.url)
-const template = name => readFileSync(new URL('../assets/templates/' + name, import.meta.url), 'utf8')
+const template = name => readFileSync(new URL('../plugins/tech-design-skills/shared/assets/templates/' + name, import.meta.url), 'utf8')
 
 function workspace(t) {
   const dir = mkdtempSync(join(tmpdir(), 'check-structure-'))

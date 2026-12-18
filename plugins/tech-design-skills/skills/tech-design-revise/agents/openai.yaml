@@ -1,0 +1,6 @@
+interface:
+  display_name: "技术设计修订"
+  short_description: "分析需求或约束变化，按要求修订受影响的设计和处理已确认的评审意见"
+  default_prompt: "请用 $tech-design-revise 对照新旧需求和已有设计，先只分析影响范围和需复验的场景。"
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,6 @@
+interface:
+  display_name: "技术设计验证"
+  short_description: "检查需求覆盖、图文契约一致性、验证证据、送审条件与实施准备情况"
+  default_prompt: "请用 $tech-design-verify 只读核对当前设计与 PRD，报告证据、缺口和送审条件。"
+policy:
+  allow_implicit_invocation: true

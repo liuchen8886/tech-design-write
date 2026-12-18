@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -40,8 +40,24 @@ function project(t) {
     change(file, tab, '$&\n| ' + row + ' |')
   }
   const snapshot = () => [main, progress, report].map(read)
-  return {read, change, run, hash, addRow, snapshot}
+  return {dir, read, change, run, hash, addRow, snapshot}
 }
+
+test('AI 意见与正式结论隔离，增加快照不改设计指纹，也无法证明人工通过', t => {
+  const {dir, hash, change, run, read, snapshot} = project(t)
+  run(0,'--final','--submit')
+  const id=hash(), before=snapshot()
+  mkdirSync(join(dir,'reviews'))
+  const file='reviews/1.0-01.md'
+  const ai='# AI 预审\n\n| 评审版本 | 设计指纹 | 结论 | 确认依据 |\n|---|---|---|---|\n| 1.0 | '+id+' | 通过 | 仅 AI 建议 |\n'
+  writeFileSync(join(dir,file),ai)
+  run(0,'--final')
+  assert.equal(hash(),id)
+  assert.deepEqual(snapshot(),before)
+  change(main,'status: 待评审','status: 评审通过')
+  assert.match(run(1,'--final'),/人工评审/)
+  assert.equal(read(file),ai)
+})
 
 test('最终检查默认只读，阶段检查和指纹计算均无权提交', t => {
   const {snapshot, run} = project(t)

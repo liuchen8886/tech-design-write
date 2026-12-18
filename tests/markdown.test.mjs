@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { parseMarkdown, checkLinks } from '../scripts/markdown.mjs'
+import { parseMarkdown, checkLinks } from '../plugins/tech-design-skills/shared/scripts/markdown.mjs'
 
 test('仅解析开头的平面元数据，保留字符串、BOM 后行号和重复字段诊断', () => {
   const parsed = parseMarkdown('\uFEFF---\r\nversion: "1.0"\r\ntitle: \'需求: 设计\'\r\n---\r\n# 标题')

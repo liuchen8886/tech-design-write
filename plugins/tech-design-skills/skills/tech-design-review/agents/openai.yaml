@@ -1,0 +1,6 @@
+interface:
+  display_name: "技术设计评审"
+  short_description: "以独立评审视角挑战架构和方案，用反例说明风险、建议和复验方法"
+  default_prompt: "请用 $tech-design-review 独立评审当前设计，按风险列出反例、影响和复验方法，不改文件。"
+policy:
+  allow_implicit_invocation: true
