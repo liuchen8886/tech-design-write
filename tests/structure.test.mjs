@@ -4,6 +4,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { inspect } from '../plugins/tech-design-skills/shared/scripts/check-design.mjs'
+import { simulateConfirmations } from './stage-fixture.mjs'
 
 const fixture = new URL('fixtures/withdrawal/', import.meta.url)
 const template = name => readFileSync(new URL('../plugins/tech-design-skills/shared/assets/templates/' + name, import.meta.url), 'utf8')
@@ -21,7 +22,7 @@ function workspace(t) {
   }
   const drop = name => rmSync(join(dir, name), { recursive: true })
   const check = (stage = 6, context) => inspect(dir, { stage, context, final: false })
-  return { save, edit, drop, check }
+  return { dir, save, edit, drop, check }
 }
 
 test('双上下文、多场景追溯通过阶段 1–6 及局部检查', t => {
@@ -50,14 +51,14 @@ test('局部检查允许独立上下文未完成，整阶段会发现缺失文�
   assert.match(check(5).errors.join(), /todo\.md/)
 })
 
-test('未处理的前置阶段不能跳过，已记录影响范围时允许局部推进', t => {
+test('前置阶段未设计或部分完成时均不可越过，允许复查本阶段', t => {
   const { edit, check } = workspace(t)
   edit('progress.md', /^\| 3 \| 已完成 .+$/m, '| 3 | 未设计 | 未校验 |')
   assert.match(check(4).errors.join(), /阶段 3/)
   edit('progress.md', '3 | 未设计 | 未校验', '3 | 部分完成 | 审批已明确，待办职责待确认')
-  const result = check(4)
-  assert.deepEqual(result.errors, [])
-  assert.match(result.warnings.join(), /阶段 3/)
+  assert.match(check(4).errors.join(), /阶段 3.*人工确认/)
+  assert.deepEqual(check(3).errors, [])
+  assert.match(check(3).warnings.join(), /阶段 3/)
 })
 
 const design = 'design.md', report = 'verification.md', approval = 'contexts/approval.md'
@@ -91,7 +92,7 @@ for (const [title, file, from, to, diagnostic] of [
 }
 
 test('单上下文排序变更使用内嵌需求、本文详设与外部查询契约，追溯两条需求', t => {
-  const { save, edit, drop, check } = workspace(t)
+  const { dir, save, edit, drop, check } = workspace(t)
   drop('contexts')
   drop('prd.md')
   const add = (input, key, rows) => {
@@ -122,6 +123,7 @@ GET /applications 返回按上述顺序排列的申请，沿用现有分页结�
   save('progress.md', add(progress, '上下文', '| BC-TRAVEL-LIST | 已完成 | 见主文档排序场景 |'))
   save(report, add(template(report), '需求', ['REQ-001', 'REQ-002'].map(req =>
     '| ' + req + ' | UC-001 | BC-TRAVEL-LIST | SC-TRAVEL-LIST-001 | VT-001 |').join('\n')))
+  simulateConfirmations(dir,1,5)
   assert.deepEqual(check().errors, [])
   edit(report, /^\| REQ-002 .*\n/m, '')
   assert.match(check().errors.join(), /REQ-002 与 UC-001 缺少需求追溯/)

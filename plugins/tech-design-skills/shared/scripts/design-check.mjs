@@ -6,10 +6,10 @@ import { parseArgs } from 'node:util'
 import { inspect, withStatus } from './check-design.mjs'
 
 const help = `用法  node scripts/design-check.mjs <设计目录> <检查方式>
-  --stage 1..6       检查本阶段和前置记录
+  --stage 1..6       核验前序人工确认，检查本阶段，待确认时输出阶段指纹
   --context slug     检查指定上下文及其契约
   --fingerprint      输出设计及依据指纹，不执行送审
-  --final            校验全套设计和当前内容复核依据
+  --final            校验六次阶段确认、全套设计和当前内容复核依据
     --write-report   仅更新 verification.md 的自动化区域
     --submit         最终检查通过后写入送审凭据，并转为待评审
 默认只读。退出码 0 通过，1 校验发现问题，2 参数、执行或写入错误。`
@@ -45,12 +45,19 @@ function run() {
     'INFO '+(result.summary || '校验输入')+'，FAIL '+errors.length+'，WARN '+warnings.length
   ]
   console.log(lines.join('\n'))
+  if (opt.stage && !errors.length && result.current==='待确认') {
+    console.log('INFO 阶段 '+opt.stage+' 待人工确认，阶段指纹 '+result.stageDigest)
+    console.log('INFO 请展示本阶段成果并等待人工确认。检查通过不授权继续或送审。')
+  }
+  if (opt.stage && !errors.length && result.current==='已完成')
+    console.log('INFO 阶段 '+opt.stage+' 的人工确认记录与当前内容相符')
   if (opt.fingerprint) return 1
   if ((opt['write-report'] || opt.submit) && block && !errors.length) {
     // Re-read all inputs before committing. Write the receipt before changing status.
     const fresh = inspect(root,config)
     if (fresh.errors.length || fresh.fingerprint!==fingerprint || fresh.status!==status ||
-        fresh.report.text!==report.text) throw Error('校验过程中输入变化，请重试')
+        fresh.report.text!==report.text || fresh.progress.text!==result.progress.text)
+      throw Error('校验过程中输入变化，请重试')
     const receipt = opt.submit ? fingerprint : result.receipt
     const body = ['最终自动校验通过 '+new Date().toISOString(), '设计指纹 '+fingerprint,
       ...lines, ...(receipt?['送审凭据 '+receipt]:[])].join('\n\n')

@@ -58,10 +58,41 @@ function section(doc, title, fail, requireBody = false) {
   }
 }
 
-export function inspect(root, {stage, final, context, fingerprintOnly}) {
+// Hash only the material presented by each checkpoint. Later stages can fill in
+// their sections without invalidating earlier decisions. Keep fenced UML sources.
+function stageDigests(main, report, parts, fingerprint) {
+  function body(doc, title, stopAtContracts = false) {
+    const heading = doc.headings.find(h => h.level === 2 && h.title === title)
+    if (!heading) return ''
+    const end = doc.headings.find(h => h.line > heading.line &&
+      (h.level <= 2 || (stopAtContracts && h.level === 3 && h.title === '契约索引')))
+    return doc.text.split(/\r?\n/).slice(heading.line-1, end ? end.line-1 : undefined).join('\n').trim()
+  }
+  const baseline = [main.meta.design_id, parts.filter(([kind]) => kind === 'source')]
+  const digests = phases.slice(0,4).map((title,i) => {
+    baseline.push(body(main,title,i===3))
+    return sha(JSON.stringify(baseline))
+  })
+  // Include both the inline and multi-file variants of detailed design.
+  const delivery = main.headings.find(h => h.level === 2 && h.title === phases[5])
+  const draft = main.headings.filter(h => h.level === 2 && h !== delivery)
+    .map(h => body(main,h.title))
+  digests.push(sha(JSON.stringify([baseline,draft,parts.filter(([kind,name]) =>
+    kind === 'design' && name !== 'design.md')])))
+  const evidence = ['验证范围与依据','需求追溯','内容校验','场景推演','AI 实施模拟','风险与遗留问题']
+  digests.push(sha(JSON.stringify([fingerprint,...evidence.map(title => body(report,title))])))
+  return digests
+}
+
+export function inspect(root, {stage, final: finalRequested, context, fingerprintOnly}) {
+  let final = finalRequested
   const errors = [], warnings = [], docs = new Map()
   const fail = m => { errors.push(m) }
   const warn = m => { warnings.push(m) }
+  const checkPlaceholders = doc => {
+    if (/\{\{[^\n{}]+\}\}|^\s*(?:TODO|TBD|待填写|待补充)\s*$/im.test(doc.text))
+      fail(doc.name + ' 有未清理的占位符')
+  }
   const focus = context ? 'BC-' + context.toUpperCase().replace(/^BC-/, '') : ''
   const read = (name, type) => {
     const path = join(root, name)
@@ -74,8 +105,7 @@ export function inspect(root, {stage, final, context, fingerprintOnly}) {
     docs.set(name,doc)
     if (doc.meta.document_type !== type) fail(name + ' 缺少正确的 document_type ' + type)
     for (const issue of doc.issues) fail(name + ' ' + issue)
-    if (final && /\{\{[^\n{}]+\}\}|^\s*(?:TODO|TBD|待填写|待补充)\s*$/im.test(text))
-      fail(name + ' 有未清理的占位符')
+    if (final) checkPlaceholders(doc)
     if (!fingerprintOnly) {
       const links = (focus || stage < 5) && !name.startsWith('contexts/')
         ? doc.links.filter(l => !l.target.startsWith('contexts/')) : doc.links
@@ -159,7 +189,19 @@ export function inspect(root, {stage, final, context, fingerprintOnly}) {
   if (outside.size) warn('来源中另有验收编号，请核对范围并在 V01 或 V02 说明 '+[...outside].join('、'))
 
   const progress = read('progress.md','progress')
+  const stages = table(progress,'阶段 状态 对照结论与依据',{pattern:/^[1-6]$/})
+  const confirmations = table(progress,'确认阶段 阶段指纹 人工结论 确认依据',
+    {pattern:/^[1-6]$/,empty:true,repeat:true})
+  const current = stages.find(r => Number(r[0]) === stage)?.[1]
+  // Run the substantive final checks before asking the human about stage 6.
+  const waiting = current === '待确认' && !focus
+  const requireAll = final || submitted.has(status)
+  if (stage === 6 && waiting && !final) {
+    final = true
+    for (const doc of [main,progress]) checkPlaceholders(doc)
+  }
   const report = read('verification.md','verification')
+  const digests = stageDigests(main,report,parts,fingerprint)
   const block = managedBlock(report, fail)
   for (let i=0;i<stage;i++) if (phases[i]) section(main, phases[i], fail, final)
   const quality = table(main,'质量约束 目标与来源 验证方法',{pattern:/^NFR-\d+$/,empty:!final})
@@ -168,19 +210,32 @@ export function inspect(root, {stage, final, context, fingerprintOnly}) {
     if (!['阻塞送审','阻塞实施','跟进'].includes(impact) ||
         !['未解决','已解决'].includes(resolution) || blank(note)) fail(code+' 缺少有效影响、状态或处理说明')
     if (resolution === '已解决') continue
-    if (final && (impact === '阻塞送审' || (impact === '阻塞实施' && status==='可实施')))
+    if (((final || waiting) && impact === '阻塞送审') || (final && impact === '阻塞实施' && status==='可实施'))
       fail(code+' 未解决，'+impact)
     else warn(code+' '+impact+'，处理意见见 progress.md')
   }
-  const stages = table(progress,'阶段 状态 对照结论与依据',{pattern:/^[1-6]$/})
+  const latest = new Map()
+  for (const [index,[number,digest,verdict,evidence]] of confirmations.entries()) {
+    if (!/^[a-f0-9]{64}$/.test(digest) || !['确认','退回'].includes(verdict) ||
+        blank(evidence) || /^(?:待确认|未确认|无|自动通过|AI 确认|已确认|确认|通过)$/i.test(evidence))
+      fail('阶段 '+number+' 缺少有效的阶段指纹、人工结论或确认依据')
+    latest.set(Number(number),{index,digest,verdict})
+  }
+  let previous = -1
   for (let i=1; i<=6; i++) {
     const [,state,note] = stages.find(r => Number(r[0]) === i) ?? []
-    if (!states.includes(state)) fail('缺少有效阶段状态 '+i)
-    if (state === '已完成' && blank(note)) fail('阶段 '+i+' 缺少需求对照依据')
-    if (final && state !== '已完成') fail('最终检查仍有未完成阶段 '+i)
-    else if (i<=stage && state !== '已完成') {
-      if (state==='未设计' || (i<stage && blank(note))) fail('阶段 '+i+' 尚无可供检查的记录')
-      else warn('阶段 '+i+' 局部推进，请核对前置依赖和进度说明')
+    if (!states.includes(state) && state !== '待确认') fail('缺少有效阶段状态 '+i)
+    if (['待确认','已完成'].includes(state) && blank(note)) fail('阶段 '+i+' 缺少需求对照依据')
+    if (requireAll || i<stage || (i===stage && !focus && state==='已完成')) {
+      const record = latest.get(i)
+      if (state!=='已完成' || record?.verdict!=='确认')
+        fail('阶段 '+i+' 尚未完成人工确认，不能进入后续阶段或送审')
+      else if (record.digest!==digests[i-1] || record.index<=previous)
+        fail('阶段 '+i+' 人工确认已失效，请核对阶段指纹和确认顺序后重新确认')
+      if (record) previous = record.index
+    } else if (i===stage) {
+      if (state==='未设计') fail('阶段 '+i+' 尚无可供检查的记录')
+      else if (!waiting) warn('阶段 '+i+' 局部检查，不能代替整阶段人工确认')
     }
   }
   const uses = stage>=2 ? table(main,'用例 类型 场景目标 需求',{pattern:/^UC-\d+$/}) : []
@@ -203,7 +258,8 @@ export function inspect(root, {stage, final, context, fingerprintOnly}) {
   if (stage>=5) {
     const progressRows = table(progress,'上下文 进度 下一步或依据')
     for (const [bc,state,note] of progressRows) {
-      if (!contexts.has(bc) || !states.includes(state) || (final && (state!=='已完成'||blank(note))))
+      if (!contexts.has(bc) || !states.includes(state) ||
+          ((final || waiting || (!focus && current==='已完成')) && (state!=='已完成'||blank(note))))
         fail('上下文进度无效或未完成 '+bc)
     }
     for (const [bc,name] of contexts) {
@@ -268,6 +324,7 @@ export function inspect(root, {stage, final, context, fingerprintOnly}) {
       }
     }
   }
-  return {errors,warnings,fingerprint,status,main,report,block,receipt,
+  return {errors,warnings,fingerprint,status,main,progress,report,block,receipt,
+    stageDigest: digests[stage-1], current,
     summary: `需求 ${requirements.size}，用例 ${uses.length}，上下文 ${contexts.size}，质量约束 ${quality.length}，追溯 ${traces.length}`}
 }

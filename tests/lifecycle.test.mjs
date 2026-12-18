@@ -5,6 +5,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { simulateConfirmations } from './stage-fixture.mjs'
 
 const cli = fileURLToPath(new URL('../scripts/design-check.mjs', import.meta.url))
 const fixture = fileURLToPath(new URL('./fixtures/withdrawal/', import.meta.url))
@@ -96,11 +97,13 @@ test('若人工依据误入自动区，保留证据并拒绝送审', t => {
 })
 
 test('来源新增验收编号需纳入基线或明确排除依据', t => {
-  const {change,hash,run} = project(t)
+  const {dir,change,hash,run} = project(t)
   change('prd.md', /$/, '\n- ACC-0088 下个版本支持补签。\n')
   change(report,/^checked:.*$/m,'checked: '+hash())
   assert.match(run(1,'--final','--submit'),/ACC-0088.*纳入需求/)
   change(report,'业务目标明确排除','ACC-0088 属于下个交付，业务目标明确排除')
+  assert.match(run(1,'--final','--submit'),/阶段 1 人工确认已失效/)
+  simulateConfirmations(dir,1)
   assert.match(run(0,'--final','--submit'),/WARN.*ACC-0088/)
 })
 
@@ -145,7 +148,7 @@ test('报告重跑仅写指定区域，保留评审记录、混合换行与凭�
   run(0, '--final', '--submit')
   const id = hash()
   addRow(report, '评审版本', '1.0 | ' + id + ' | 通过 | 测试评审记录')
-  change(report, '## 风险与遗留问题', '$&\r\n\r\n人工复核说明。')
+  change(report, '## 技术评审记录', '$&\r\n\r\n人工复核说明。')
   const before = outside(read(report))
   run(0, '--final', '--write-report')
   assert.deepEqual(outside(read(report)), before)
@@ -172,7 +175,7 @@ for (const [file, old, updated] of [
   ['contexts/todo.md', '延迟重试', '立即重试']
 ]) {
   test(file + ' 内容变化即使编号未变也须重新复核，旧凭据不能沿用', t => {
-    const {snapshot, hash, change, run} = project(t)
+    const {dir, snapshot, hash, change, run} = project(t)
     run(0, '--final', '--submit')
     const original = hash()
     change(file, old, updated)
@@ -184,6 +187,9 @@ for (const [file, old, updated] of [
     change(report, 'checked: ' + original, 'checked: ' + current)
     assert.match(run(1, '--final'), /凭据/)
     change(main, 'status: 待评审', 'status: 评审修改中')
+    const first = file==='prd.md' ? 1 : 5
+    assert.match(run(1,'--final','--submit'),new RegExp('阶段 '+first+' 人工确认已失效'))
+    simulateConfirmations(dir,first)
     run(0, '--final', '--submit')
     run(0, '--final')
   })
@@ -209,7 +215,7 @@ test('评审通过与可实施均要求对应版本、指纹和人工依据，�
 })
 
 test('排版调整重新送审后可引用原通过依据，但不能继承已撤销的结论', t => {
-  const {hash, change, run, addRow} = project(t)
+  const {dir, hash, change, run, addRow} = project(t)
   const original = hash()
   run(0, '--final', '--submit')
   addRow(report, '评审版本', '1.0 | ' + original + ' | 通过 | 模拟历史评审')
@@ -218,6 +224,7 @@ test('排版调整重新送审后可引用原通过依据，但不能继承已�
   const updated = hash()
   assert.notEqual(updated, original)
   change(report, 'checked: ' + original, 'checked: ' + updated)
+  simulateConfirmations(dir,6)
   run(0, '--final', '--submit')
   change(main, 'status: 待评审', 'status: 评审通过')
   addRow(report, '评审版本', '1.0 | ' + updated + ' | 沿用通过 | 仅补空行，依据 ' + original)
@@ -257,13 +264,112 @@ test('阻塞送审、阻塞实施和已解决事项影响不同阶段，进度�
 
 test('带 BOM、冒号前留空或使用 CRLF 的元数据在提交后仍可复验', t => {
   for (const [pattern, to] of [[/^/, '\uFEFF'], ['status:', 'status :'], [/\n/g, '\r\n']]) {
-    const {read, hash, run, change} = project(t)
+    const {dir, read, hash, run, change} = project(t)
     change(main, pattern, to)
     const id = hash()
     if (!read(report).includes('checked: ' + id)) change(report, /^checked:.*$/m, 'checked: ' + id)
+    simulateConfirmations(dir,6)
     run(0, '--final', '--submit')
     assert.match(read(main), /^status\s*:\s*待评审$/m)
     assert.equal(hash(), id)
     run(0, '--final')
   }
+})
+
+test('六阶段逐次展示，只在收到当前阶段确认后放行，仍须另行整体评审', t => {
+  const {run,read,change,addRow,snapshot} = project(t)
+  change(progress,/^\| [1-6] \| [0-9a-f]{64} .*\n/gm,'')
+  change(progress,/^\| ([1-6]) \| 已完成 /gm,'| $1 | 未设计 ')
+  for (let stage=1; stage<=6; stage++) {
+    change(progress,'| '+stage+' | 未设计 |','| '+stage+' | 待确认 |')
+    const before=snapshot()
+    const result=run(0,'--stage',String(stage))
+    const digest=result.match(/待人工确认，阶段指纹 ([a-f0-9]{64})/)?.[1]
+    assert.ok(digest,result)
+    const blocked = stage===6 ? ['--final','--submit'] : ['--stage',String(stage+1)]
+    assert.match(run(1,...blocked),new RegExp('阶段 '+stage+'.*人工确认'))
+    if (stage===4) assert.match(run(1,'--context','approval'),/阶段 4.*人工确认/)
+    if (stage===6) assert.match(run(1,'--final','--write-report'),/阶段 6.*人工确认/)
+    assert.deepEqual(snapshot(),before)
+    change(progress,'| '+stage+' | 待确认 |','| '+stage+' | 已完成 |')
+    assert.match(run(1,...blocked),new RegExp('阶段 '+stage+'.*人工确认'))
+    addRow(progress,'确认阶段',stage+' | '+digest+' | 确认 | 模拟用户回复，同意阶段 '+stage+' 展示稿')
+    assert.match(run(0,'--stage',String(stage)),/人工确认记录与当前内容相符/)
+  }
+  run(0,'--final')
+  assert.match(read(main),/status: 设计中/)
+  run(0,'--final','--submit')
+  assert.match(read(main),/status: 待评审/)
+  change(main,'status: 待评审','status: 评审通过')
+  assert.match(run(1,'--final'),/人工评审通过记录/)
+})
+
+test('旧进度缺阶段确认表时允许取设计指纹，不能默认放行、写报告或送审', t => {
+  const {change,run,hash,snapshot} = project(t)
+  const old = hash()
+  change(progress,/## 阶段人工确认[\s\S]*?(?=## 待决问题)/,'')
+  const before=snapshot()
+  assert.equal(hash(),old)
+  for (const flags of [['--stage','2'],['--context','todo'],['--final','--write-report'],['--final','--submit']])
+    assert.match(run(1,...flags),/确认阶段.*唯一表格/)
+  assert.deepEqual(snapshot(),before)
+})
+
+test('同阶段最新退回优先，重确认后不得接用较早的后续确认', t => {
+  const {addRow,read,run} = project(t)
+  const digest = read(progress).match(/^\| 3 \| ([a-f0-9]{64}) /m)[1]
+  addRow(progress,'确认阶段','3 | '+digest+' | 退回 | 模拟用户退回本阶段')
+  assert.match(run(1,'--stage','4'),/阶段 3.*人工确认/)
+  addRow(progress,'确认阶段','3 | '+digest+' | 确认 | 模拟用户复查后接受原方案')
+  run(0,'--stage','3')
+  assert.match(run(1,'--stage','4'),/阶段 4 人工确认已失效/)
+  assert.match(run(1,'--final','--submit'),/确认顺序/)
+})
+
+test('拒绝空白、占位或只有自动检查的依据，也拒绝冒用整稿指纹', t => {
+  for (const reason of ['', '未确认','待补充','自动通过','AI 确认']) {
+    const {change,run} = project(t)
+    change(progress,'模拟用户回复，确认第 1 阶段展示稿',reason)
+    assert.match(run(1,'--stage','2'),/确认依据|必要单元格/)
+  }
+  const {change,hash,run} = project(t)
+  change(progress,/^\| 1 \| [a-f0-9]{64}/m,'| 1 | '+hash())
+  assert.match(run(1,'--stage','2'),/阶段 1 人工确认已失效/)
+})
+
+test('等待期间变更前序设计须重新展示，仅补写后续的契约索引不影响前四阶段', t => {
+  const {change,run} = project(t)
+  change(main,'| CT-APPROVAL-001 | 集成事件','| CT-APPROVAL-001 | 撤回集成事件')
+  run(0,'--stage','4')
+  assert.match(run(1,'--stage','5'),/阶段 5 人工确认已失效/)
+  change(progress,'| 2 | 已完成 |','| 2 | 待确认 |')
+  const old = run(0,'--stage','2').match(/阶段指纹 ([a-f0-9]{64})/)[1]
+  change(main,'## 业务架构与行为','$&\n\n增加了新的异常分支。')
+  const current = run(0,'--stage','2').match(/阶段指纹 ([a-f0-9]{64})/)[1]
+  assert.notEqual(current,old)
+  run(0,'--stage','1')
+  change(progress,'| 2 | 待确认 |','| 2 | 已完成 |')
+  assert.match(run(1,'--stage','3'),/阶段 2 人工确认已失效/)
+})
+
+test('局部上下文通过不能放行阶段五，第六阶段展示前必须完成证据复核', t => {
+  const {change,run} = project(t)
+  change(progress,'| 5 | 已完成 |','| 5 | 待确认 |')
+  change(progress,'| BC-TODO | 已完成 |','| BC-TODO | 进行中 |')
+  assert.doesNotMatch(run(0,'--context','approval'),/阶段指纹/)
+  assert.match(run(1,'--stage','5'),/上下文进度/)
+  change(progress,'| BC-TODO | 进行中 |','| BC-TODO | 已完成 |')
+  change(progress,'| 5 | 待确认 |','| 5 | 已完成 |')
+  change(progress,'| 6 | 已完成 |','| 6 | 待确认 |')
+  change(report,'| V12 | 通过 |','| V12 | 不通过 |')
+  assert.match(run(1,'--stage','6'),/V12/)
+})
+
+test('第六阶段验证证据改变后需要重新确认，前五阶段及原设计指纹不受影响', t => {
+  const {run,change,hash} = project(t)
+  const old=hash()
+  change(report,'## 场景推演','$&\n\n新增一条故障推演。')
+  assert.equal(hash(),old)
+  run(0,'--stage','5')
+  assert.match(run(1,'--final','--submit'),/阶段 6 人工确认已失效/)
 })

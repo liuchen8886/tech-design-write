@@ -19,7 +19,8 @@ description: 分析已有技术设计因 PRD、验收条件、架构约束、外
 ## 按明确范围修订
 
 - 保存历史依据。按[版本与指纹规则](../../shared/references/change-management.md#版本与指纹)在修改已送审正文前转「评审修改中」，草稿保留「设计中」。标记受影响证据待复核，实质变更升版。禁止复制历史评审结论或凭据。
-- 只修改受影响的章节和下游引用。以[详设方法](../../shared/references/detailed-design.md)逐上下文推进，按[图表规范](../../shared/references/diagrams.md)同步局部图及共享定义。核对[契约](../../shared/references/contract-design.md)、[数据](../../shared/references/data-design.md)和[质量属性](../../shared/references/quality-attributes.md)。保留无关编号、人工内容及旧意见快照。
+- 遵守[阶段人工确认](../../shared/references/verification.md#阶段人工确认)。可以一次分析全部影响，写入时从最早受影响或缺少有效确认的阶段开始。仅修改当前阶段，保留后续旧稿并标为待复查。每阶段复查、展示并停下等待人工确认，收到明确确认并登记复核后才处理后一阶段。即使已要求重新送审，也不能连续改完所有阶段。
+- 只修改当前阶段受影响的章节和引用。以[详设方法](../../shared/references/detailed-design.md)逐上下文推进，按[图表规范](../../shared/references/diagrams.md)同步局部图及共享定义。核对[契约](../../shared/references/contract-design.md)、[数据](../../shared/references/data-design.md)和[质量属性](../../shared/references/quality-attributes.md)。保留无关编号、人工内容及旧意见快照。
 - 在 `progress.md` 逐条关联评审意见、处置、影响与复验证据。未解决的问题按实际影响标为阻塞送审、阻塞实施或跟进。不得把记下建议当成解决问题。
-- 按[检查命令](../../shared/references/schema.md#检查命令)执行受影响的 `--stage N` 和 `--context <slug>`，再依[验证指南](../../shared/references/verification.md)核对跨上下文行为、内容证据和 `--final`。未完成的草稿报告真实缺口，保留进度。仅用户要求重新送审且具备条件时执行 `--final --submit` 并复查。
+- 按[检查命令](../../shared/references/schema.md#检查命令)执行受影响的 `--stage N` 和 `--context <slug>`，全部相关阶段逐一重新确认后，依[验证指南](../../shared/references/verification.md)核对跨上下文行为、内容证据和 `--final`。未完成的草稿报告真实缺口，保留进度。仅六次确认均有效、用户要求重新送审且具备条件时执行 `--final --submit` 并复查。
 - 交付差异、复验结果、剩余问题、复审范围和当前状态。需要新的人工决定时指出具体变化，不能直接恢复「可实施」。

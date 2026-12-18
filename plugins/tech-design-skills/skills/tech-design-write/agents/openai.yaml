@@ -1,6 +1,6 @@
 interface:
   display_name: "技术设计创作"
-  short_description: "从 PRD 或已确认需求分六阶段创作或续写系统技术设计，每一步核对需求"
-  default_prompt: "请用 $tech-design-write 根据 PRD 与项目现状分阶段编写技术设计，每阶段核对需求并保存进度。"
+  short_description: "从 PRD 分六阶段创作或续写系统技术设计，每阶段核对需求并等待人工确认"
+  default_prompt: "请用 $tech-design-write 根据 PRD 与项目现状分阶段编写技术设计，每阶段核对需求并保存进度，等我确认后再进入下一阶段。"
 policy:
   allow_implicit_invocation: true

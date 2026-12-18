@@ -1,6 +1,6 @@
 # Tech Design Skills
 
-把一项业务交付从 PRD 推进到技术评审。**评审通过、实施阻塞项清零并复核后，AI 直接按同一份 Markdown 技术设计开发。**
+从 PRD 开始，一次完成一个阶段。**六个阶段都要停下来，由人确认本阶段成果后才能继续。** 全部确认后仍保留整体技术评审。评审通过、实施阻塞项清零并复核后，AI 直接按同一份 Markdown 技术设计开发。
 
 [安装到 Codex](#安装到-codex) · [六阶段创作](#从业务需求到技术评审) · [校验与送审](#校验与送审) · [与 Matt Pocock Skills 的完整协同流程](#与-matt-pocock-skills-的完整协同流程) · [下载插件包](dist/tech-design-skills.zip)
 
@@ -11,7 +11,7 @@
 | 我现在需要什么 | Skill | 默认行为 |
 | --- | --- | --- |
 | 看项目进度，确定下一步 | [`ask-architect`](plugins/tech-design-skills/skills/ask-architect/SKILL.md) | 只读，给出判断依据与一条可复制的指令 |
-| 根据 PRD 写设计，或在新会话继续 | [`tech-design-write`](plugins/tech-design-skills/skills/tech-design-write/SKILL.md) | 逐阶段保存正文、进度和验证证据 |
+| 根据 PRD 写设计，或在新会话继续 | [`tech-design-write`](plugins/tech-design-skills/skills/tech-design-write/SKILL.md) | 逐阶段保存正文与证据，停下等待人工确认 |
 | 核对需求覆盖、图文契约和送审条件 | [`tech-design-verify`](plugins/tech-design-skills/skills/tech-design-verify/SKILL.md) | 只读，报告已经验证的内容、缺口和阻塞项 |
 | 找出方案会在哪里失败，比较替代方案 | [`tech-design-review`](plugins/tech-design-skills/skills/tech-design-review/SKILL.md) | 只读，按风险列出反例、影响、建议与复验方法 |
 | 处理需求变更、技术约束或评审意见 | [`tech-design-revise`](plugins/tech-design-skills/skills/tech-design-revise/SKILL.md) | 先分析影响，明确要求修订时才改稿和复验 |
@@ -45,7 +45,7 @@ codex plugin list --marketplace tech-design --json
 
 保留已注册的市场目录。更新本地市场内容后，可依次执行 `codex plugin remove tech-design-skills@tech-design` 和 `codex plugin add tech-design-skills@tech-design` 刷新安装。
 
-旧版 [tech-design-write.zip](dist/tech-design-write.zip) 仅供回退。先移除新版安装，再把旧包解压到空闲的 `~/.agents/skills/` 目标位置。新旧版本沿用相同的业务文档和指纹规则。
+旧版 [tech-design-write.zip](dist/tech-design-write.zip) 仅供回退。先移除新版安装，再把旧包解压到空闲的 `~/.agents/skills/` 目标位置。旧包没有逐阶段人工确认检查。新版保留原设计指纹算法，新增的阶段记录见[阶段确认与续写](#阶段确认与续写)。
 
 ## 在业务项目中使用
 
@@ -60,11 +60,11 @@ $tech-design-skills:ask-architect 查看 docs/prd/travel.md 和 docs/tech-design
 
 ```text
 $tech-design-skills:tech-design-write 根据 docs/prd/travel.md 和现有审批、待办模块，
-设计“差旅申请撤回”，保存到 docs/tech-design/withdrawal/。先完成第 1、2 阶段，
-逐条核对 PRD，列出还需要产品确认的业务规则，然后暂停。
+设计“差旅申请撤回”，保存到 docs/tech-design/withdrawal/。从第 1 阶段开始，
+逐条核对 PRD，展示本阶段成果和需要产品确认的规则。
 
 $tech-design-skills:tech-design-write 继续 docs/tech-design/withdrawal/，先核对进度和最新 PRD，
-完成剩余阶段并准备评审稿，保留草稿状态。
+找出最早还需确认或修订的阶段，展示该阶段成果。
 
 $tech-design-skills:tech-design-verify 只读核对 docs/tech-design/withdrawal/ 与 PRD，
 重点检查 ACC-0003、时序图、事件契约和故障恢复验收，说明能否送审。
@@ -76,7 +76,7 @@ $tech-design-skills:tech-design-revise 对照旧版与 docs/prd/travel.md，
 分析 ACC-0003 从 60 秒缩短到 30 秒的影响。先只列受影响的设计和验收场景。
 ```
 
-PRD 格式不限。已有验收编号会沿用，缺少编号时会建立原文引用。只有口头需求时，先确认目标、范围和验收结果。未指定暂停点时，每阶段核对 PRD 并保存进度，遇到关键决策或冲突只暂停受影响的部分。
+PRD 格式不限。已有验收编号会沿用，缺少编号时会建立原文引用。只有口头需求时，先确认目标、范围和验收结果。遇到关键决策或冲突时，先处理本阶段中不受影响的部分，解决问题后再提交本阶段成果。
 
 ## 从业务需求到技术评审
 
@@ -93,6 +93,22 @@ PRD 格式不限。已有验收编号会沿用，缺少编号时会建立原文�
 
 详细设计优先[按问题选择 UML 图](plugins/tech-design-skills/shared/references/diagrams.md#详设选图)。例如，用[审批时序图](tests/fixtures/withdrawal/contexts/approval.md#sc-approval-002)看撤回与审批竞争时谁先提交，用[待办状态机图](tests/fixtures/withdrawal/contexts/todo.md#sc-todo-001)看重复投递能否改变关闭结果。正文只补充图外的约束、例外和验证入口。
 
+### 阶段确认与续写
+
+每阶段结束时，Skill 会列出成果链接、关键选择、对应的 PRD 条目、校验结果、剩余风险和下一阶段的范围，保存进度后停在「待确认」。即使一开始要求“写完并送审”，也会在第 1 阶段结束时先停下。
+
+| 你可以这样回复 | 接下来会发生什么 |
+| --- | --- |
+| “第 2 阶段的并发规则有误，请补上审批先提交的情形。” | 留在第 2 阶段，修改用例和状态机，复查后重新展示 |
+| “确认刚才展示的第 2 阶段，进入第 3 阶段。” | 核对内容未变，登记依据并复查，再开始第 3 阶段。完成后再次等待 |
+| “确认第 6 阶段，请送审。” | 复查全部阶段记录和当前稿，实际送审通过后进入「待评审」，等待整体人工技术评审 |
+
+无需照抄固定口令。确认必须明确针对已经展示的成果。单条业务规则的答复、提前同意全部阶段、仅说“继续”或 AI 预审通过，都不能代替阶段确认。第五阶段仍按场景和上下文逐步推演，整阶段集中确认一次。
+
+**中断或变更后**，按 [progress.md](tests/fixtures/withdrawal/progress.md) 恢复。阶段确认和当时展示的内容绑定。若只改了第五阶段的待办时序图，前四阶段仍有效，先重新确认第五阶段，再复查和确认第六阶段。若需求基线改变，从第一阶段重新核对。保留旧记录与未受影响的正文。
+
+**旧设计升级**时，原先的「已完成」不能证明人工确认。已有设计可只读查看。需要续写、修订、送审或实施交接时，请按[阶段确认规则](plugins/tech-design-skills/shared/references/verification.md#阶段人工确认)核实原始依据，缺少记录的阶段依次重新展示和确认。避免把历史整体评审结论补写成六次确认。
+
 ### 评审时从哪里读
 
 默认每项交付放在 `docs/tech-design/<feature-slug>/`。简单的单上下文变更可以像[列表稳定排序](tests/fixtures/sorting/design.md)一样，将详设写在主文档中。
@@ -102,7 +118,7 @@ PRD 格式不限。已有验收编号会沿用，缺少编号时会建立原文�
 | [design.md](tests/fixtures/withdrawal/design.md) | 评审人与实施者从这里看范围、架构、关键决策、契约索引和验证场景 |
 | [contexts/approval.md](tests/fixtures/withdrawal/contexts/approval.md)、[contexts/todo.md](tests/fixtures/withdrawal/contexts/todo.md) | 分别查看审批和待办的场景、状态、数据及失败处理 |
 | [verification.md](tests/fixtures/withdrawal/verification.md) | 逐条核对需求追溯、内容复核证据、自动校验结果和人工评审记录 |
-| [progress.md](tests/fixtures/withdrawal/progress.md) | 续写时恢复进度，定位待决问题、意见处置、受影响范围和下一步 |
+| [progress.md](tests/fixtures/withdrawal/progress.md) | 恢复进度，核对阶段确认记录、待决问题、意见处置和下一步 |
 | [reviews/1.1-01.md](plugins/tech-design-skills/shared/assets/templates/review.md)（可选） | 保存某版某轮的 AI 意见快照，链接展示模板。每轮新建，不覆盖历史意见 |
 
 例如，[撤回需求 ACC-0003](tests/fixtures/withdrawal/prd.md) 要求待办故障时仍能撤回。评审人可以沿着[审批发布撤回事件](tests/fixtures/withdrawal/contexts/approval.md#sc-approval-003) → [待办重试与去重](tests/fixtures/withdrawal/contexts/todo.md#sc-todo-001) → [故障恢复验证 VT-003](tests/fixtures/withdrawal/design.md#vt-003) 检查方案。如果 PRD 没有约定撤回与审批同时发生时谁赢，Skill 会先请产品确认这条规则。
@@ -115,23 +131,24 @@ PRD 格式不限。已有验收编号会沿用，缺少编号时会建立原文�
 CHECK="$HOME/.agents/skills/tech-design-write/scripts/design-check.mjs"
 DIR=docs/tech-design/withdrawal
 
+node "$CHECK" "$DIR" --stage 1
 node "$CHECK" "$DIR" --stage 2
 node "$CHECK" "$DIR" --context approval
 node "$CHECK" "$DIR" --final
 ```
 
-以上命令均为只读。单独运行 `--final` 不更新报告自动区，需要写入最新检查结果时用 `--final --write-report`。脚本检查结构、引用、追溯关系和版本凭据。业务语义需要按 [V01～V12](plugins/tech-design-skills/shared/references/verification.md) 逐项复核并记录证据。`FAIL` 必须修正，`WARN` 逐项说明处理意见。
+以上命令均为只读，按进度选择。`--stage N` 要求前序阶段已确认。当前阶段为「待确认」时，检查通过会输出阶段指纹，供收到回复时比对。`--context` 要求前四阶段已确认。`--final` 要求六次确认均有效。脚本能核对记录与内容，确认人身份和回复原文需要另行核实。单独运行 `--final` 不更新报告自动区，需要写入最新检查结果时用 `--final --write-report`。脚本检查结构、引用、追溯关系和版本凭据。业务语义需要按 [V01～V12](plugins/tech-design-skills/shared/references/verification.md) 逐项复核并记录证据。`FAIL` 必须修正，`WARN` 逐项说明处理意见。
 
 如果提示复核指纹过期，先对比 PRD、主文档和上下文详设的变化，重查受影响的结论。使用 `--fingerprint` 确认复核前后内容一致，再将实际指纹记入 `verification.md` 的 `checked` 字段。
 
-**只有当前版本实际执行 `--final --submit` 并通过，才能进入「待评审」。** 在「设计中」或「评审修改中」完成内容复核、解决送审阻塞项后执行，随后复查落盘结果。
+**只有当前版本实际执行 `--final --submit` 并通过，才能进入「待评审」。** 在「设计中」或「评审修改中」完成六次阶段确认和内容复核、解决送审阻塞项后执行，随后复查落盘结果。
 
 ```sh
 node "$CHECK" "$DIR" --final --submit && node "$CHECK" "$DIR" --final
 ```
 
 - **待评审** 表示脚本已写入送审凭据。缺少 Node.js、只做人工复核或只通过阶段检查时，保留草稿或修订状态。
-- **评审通过** 需要人明确确认当前版本，或有对应的正式评审记录。把结论、版本、指纹和确认依据记在 `verification.md` 中。
+- **评审通过** 需要送审后对当前版本单独作出整体人工技术评审结论，重点核对需求、架构、详设、契约和验收的跨阶段一致性。把结论、版本、指纹和确认依据记在 `verification.md` 中。
 - **可实施** 还要求实施阻塞项清零、评审意见处理完毕、当前版本复查有效。需求或契约发生实质变化时，按[变更规则](plugins/tech-design-skills/shared/references/change-management.md)修订、升版并重新送审。
 
 仅要求“准备评审稿”或询问“能否实施”不会推进状态。实际办理时，按需选择以下请求。请将示例中的路径、版本及纪要替换为本次交付的真实材料。
@@ -140,7 +157,7 @@ node "$CHECK" "$DIR" --final --submit && node "$CHECK" "$DIR" --final
 | --- | --- |
 | 送审 | **验证**　复核 `docs/tech-design/withdrawal/` 的证据，符合条件就实际送审并复查。 |
 | 登记人工评审 | **评审**　依据 `docs/meetings/withdrawal.md` 登记本次人工结论。版本、指纹或适用范围不符时停止登记。 |
-| 处理退回意见 | **修订**　按纪要中已确认的意见逐项修订，保留原意见和处理依据，复验后重新送审。 |
+| 处理退回意见 | **修订**　按纪要分析影响，从最早受影响阶段开始修订，逐阶段等我确认，全部复验通过后重新送审。 |
 | 交付实施 | **验证**　核实当前版本的人工通过依据、意见处置和实施阻塞项。满足条件就办理交付，复查后给出实施入口。 |
 
 其他格式的 Markdown 也能直接进行[技术评审](plugins/tech-design-skills/skills/tech-design-review/references/review.md)或业务验证。结构差异与内容缺口分开报告。缺少版本和证据时，明确列出无法判定的部分。
@@ -153,26 +170,30 @@ node "$CHECK" "$DIR" --final --submit && node "$CHECK" "$DIR" --final
 flowchart TD
     A["ask-architect<br/>选择下一步"] -.-> D
     G["grill-with-docs<br/>澄清业务规则"] --> B["PRD 或已确认规格"]
-    B --> D["tech-design-write<br/>六阶段创作"]
+    B --> D["tech-design-write<br/>当前阶段创作与校验"]
     X["research / prototype<br/>按需验证假设"] -.-> D
-    D --> V["tech-design-verify<br/>证据与验收"]
+    D --> P{"本阶段人工确认"}
+    P -->|需修改| M["修改当前阶段并复查"]
+    M --> P
+    P -->|第 1～5 阶段确认后进入下一阶段| D
+    P -->|第 6 阶段已确认| V["tech-design-verify<br/>证据与验收"]
     D -.按需.-> R["tech-design-review<br/>独立预审"] -.建议.-> H
-    V -->|实际送审成功| H{"人工技术评审"}
+    V -->|实际送审成功| H{"整体人工技术评审"}
     H -->|退回| C["tech-design-revise<br/>修订与复验"]
-    C --> V
+    C --> P
     H -->|通过| S["清除实施阻塞并复核<br/>可实施"]
     S -->|单次交付| I["implement"]
     S -->|多项交付| T["to-tickets<br/>确认拆分与依赖"]
-    T --> M["implement-spec"]
+    T --> J["implement-spec"]
     I --> Q["tdd<br/>分步实现与测试"]
-    M --> Q
+    J --> Q
     Q --> Z["code-review<br/>对照基准提交和规格"]
     classDef design fill:#e6f1ff,stroke:#4075ae,color:#13385a
     classDef upstream fill:#f4ecff,stroke:#8762b2,color:#402562
     classDef decision fill:#e4f6ec,stroke:#398358,color:#19492e
-    class A,D,V,R,C design
-    class G,X,I,T,M,Q,Z upstream
-    class H,S decision
+    class A,D,M,V,R,C design
+    class G,X,I,T,J,Q,Z upstream
+    class P,H,S decision
 ```
 
 ### 1. 约定项目资料，澄清需求
@@ -189,9 +210,9 @@ $grill-with-docs 对照差旅 PRD 和现有代码，澄清“撤回生效”和�
 
 ### 2. 创作、验证与人工评审
 
-1. 用 `tech-design-write` 逐阶段写入。选型依赖外部事实时用 `research` 核实。需要实验且已获授权时，用 `prototype` 验证关键假设，将适用范围、证据和未解决风险写回设计。
-2. 用 `tech-design-verify` 复核需求覆盖和验收证据。创作时已完成这项工作，可以直接要求写完并送审。想挑战方案时，建议在新会话用 `tech-design-review` 做全稿、专项或版本差异评审。AI 意见供人工评审参考。
-3. 按[送审流程](#校验与送审)取得当前版本的人工结论。退回或 PRD 变更时，用 `tech-design-revise` 追踪到受影响的场景、契约、图和断言，局部修订后复验、重新送审。
+1. 用 `tech-design-write` 逐阶段写入。每次展示一个阶段，取得人工确认再继续。选型依赖外部事实时用 `research` 核实。需要实验且已获授权时，用 `prototype` 验证关键假设，将适用范围、证据和未解决风险写回设计。
+2. 用 `tech-design-verify` 复核需求覆盖和验收证据。创作时已完成复核且已取得六次确认，可直接要求送审。想挑战方案时，建议在新会话用 `tech-design-review` 做全稿、专项或版本差异评审。AI 意见供人工评审参考。
+3. 按[送审流程](#校验与送审)取得当前版本的人工结论。退回或 PRD 变更时，用 `tech-design-revise` 追踪到受影响的场景、契约、图和断言，从受影响阶段起逐阶段修订、复验和确认，再重新送审。
 4. 获得人工通过且处理完阻塞项后，交给 `tech-design-verify` 办理实施交付。达到「可实施」时，交接 `design.md` 路径、版本、非目标、不可违反的约束、相关上下文、契约和验证编号。下游直接读这一版，省去再写一份 `to-spec` 规格。
 
 ### 3. 根据交付规模选择实施方式
