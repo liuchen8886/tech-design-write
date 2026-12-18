@@ -1,6 +1,6 @@
 ---
 document_type: verification
-checked: a0cd942a55047b87fd627cdcb09731046d4d6dd484519fde9d59a65c8ef820fe
+checked: 396c099566091ce86a1af04e809f3f648b9ae7e5de28aad42daf20bce5f5e579
 ---
 
 # 设计验证报告
@@ -35,7 +35,7 @@ checked: a0cd942a55047b87fd627cdcb09731046d4d6dd484519fde9d59a65c8ef820fe
 | V05 | 通过 | DEC-001 令待办故障与撤回提交隔离 |
 | V06 | 通过 | 运行时序对应 SC-APPROVAL-003 与 SC-TODO-001 |
 | V07 | 通过 | CT-APPROVAL-001 的申请编号可定位唯一待办 |
-| V08 | 通过 | 审批条件更新和待办首次关闭语义防止重复处理 |
+| V08 | 通过 | [审批时序](contexts/approval.md#sc-approval-002)的两个分支对应 VT-001 与 VT-002。[待办状态机](contexts/todo.md#sc-todo-001)的重投路径保留首次关闭时间，与 VT-003 一致 |
 | V09 | 通过 | NFR-001 有明确负载、超时报警与验证方法 |
 | V10 | 通过 | 灰度计划先扩读端，暂停入口后保留在途处理 |
 | V11 | 通过 | VT-003 明确正常时限与故障恢复后的断言 |

@@ -152,6 +152,7 @@ test('自动块标记缺失、重复或越界时保留全部原文', t => {
 
 for (const [file, old, updated] of [
   ['prd.md', '60 秒', '30 秒'],
+  ['contexts/approval.md', 'A-->>U: 200 已撤回 / 409 已通过', 'A-->>U: 200 已撤回 / 200 已通过'],
   ['contexts/todo.md', '延迟重试', '立即重试']
 ]) {
   test(file + ' 内容变化即使编号未变也须重新复核，旧凭据不能沿用', t => {

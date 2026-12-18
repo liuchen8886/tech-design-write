@@ -41,3 +41,9 @@ node scripts/design-check.mjs tests/fixtures/sorting --final
 - 额度案例的独立实施模拟发现缺失占用记录时可能无法由申请定位账户。已补充按分支验证响应所需数据的步骤。验证通过仍不能证明未提供的外部系统具备所需能力。
 
 工具限制包括未使用实际生产系统、未对 PostgreSQL 做业务压测、未用 Mermaid 或 PlantUML 渲染器验证预览。脚本核对记录、引用和文件内容，人工身份与外部审批真实性需核对原始证据。
+
+## 2026-12-18 详设图表复查
+
+补充[审批时序图](../tests/fixtures/withdrawal/contexts/approval.md#sc-approval-002)和[待办状态机图](../tests/fixtures/withdrawal/contexts/todo.md#sc-todo-001)，对照原始验收条款检查并发裁决、重复投递和恢复责任。简单排序样例沿用 SQL 和跨页验证。
+
+在本地用 Mermaid 11.17.2 与 PlantUML 1.2025.4（Smetana 布局）渲染图表指南和两套样例中的 12 张图，按 800 像素内容宽度复查新增图的标签、连线和间距。渲染器只用于此次预览。50 项自动化测试全部通过，包括仅修改时序图内的冲突响应后，原复核指纹及送审凭据失效的回归测试。

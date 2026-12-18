@@ -54,6 +54,8 @@ PRD 格式不限。已有验收编号会沿用，缺少编号时会建立原文�
 
 用 DDD 战略设计明确职责和边界，代码可以按项目需要选择战术模式。**先按限界上下文拆分详设，再在上下文内逐场景推进。** 共享契约由提供方维护一份，其他场景引用。业务指标、系统指标和质量约束贯穿各阶段。
 
+详细设计优先[按问题选择 UML 图](references/diagrams.md#详设选图)。例如，用[审批时序图](tests/fixtures/withdrawal/contexts/approval.md#sc-approval-002)看撤回与审批竞争时谁先提交，用[待办状态机图](tests/fixtures/withdrawal/contexts/todo.md#sc-todo-001)看重复投递能否改变关闭结果。正文只补充图外的约束、例外和验证入口。
+
 ### 评审时从哪里读
 
 默认每项交付放在 `docs/tech-design/<feature-slug>/`。简单的单上下文变更可以像[列表稳定排序](tests/fixtures/sorting/design.md)一样，将详设写在主文档中。
