@@ -3,9 +3,9 @@ import { join, isAbsolute } from 'node:path'
 import { createHash } from 'node:crypto'
 import { parseMarkdown, checkLinks } from './markdown.mjs'
 import { checkTrace } from './trace.mjs'
+import { chapterAt, checkLayout, phases } from './layout.mjs'
 
 const dimensions = '业务架构 用例图 状态机 领域边界 系统上下文 开发架构 运行架构 数据模型 接口与事件 技术难点 非功能性需求 上线与回滚'.split(' ')
-const phases = ['需求基线', '业务架构与行为', '领域与系统上下文', '技术架构与选型', null, '交付与验证']
 const states = ['未设计','进行中','等待决策','部分完成','已完成']
 const submitted = new Set(['待评审','评审通过','可实施'])
 const incomplete = /^(?:未执行|未校验|未设计|待补充|待填写|TBD|TODO|[-—]+)$/i
@@ -60,7 +60,7 @@ function section(doc, title, fail, requireBody = false) {
 
 // Hash only the material presented by each checkpoint. Later stages can fill in
 // their sections without invalidating earlier decisions. Keep fenced UML sources.
-function stageDigests(main, report, parts, fingerprint) {
+function stageDigests(main, report, parts, fingerprint, structured) {
   function body(doc, title, stopAtContracts = false) {
     const heading = doc.headings.find(h => h.level === 2 && h.title === title)
     if (!heading) return ''
@@ -70,7 +70,8 @@ function stageDigests(main, report, parts, fingerprint) {
   }
   const baseline = [main.meta.design_id, parts.filter(([kind]) => kind === 'source')]
   const digests = phases.slice(0,4).map((title,i) => {
-    baseline.push(body(main,title,i===3))
+    // Version 1.1 embedded the contract index at the end of chapter four.
+    baseline.push(body(main,title,!structured && i===3))
     return sha(JSON.stringify(baseline))
   })
   // Include both the inline and multi-file variants of detailed design.
@@ -89,8 +90,9 @@ export function inspect(root, {stage, final: finalRequested, context, fingerprin
   const errors = [], warnings = [], docs = new Map()
   const fail = m => { errors.push(m) }
   const warn = m => { warnings.push(m) }
-  const checkPlaceholders = doc => {
-    if (/\{\{[^\n{}]+\}\}|^\s*(?:TODO|TBD|待填写|待补充)\s*$/im.test(doc.text))
+  const checkPlaceholders = (doc,before) => {
+    const text = before ? doc.text.split('\n',before-1).join('\n') : doc.text
+    if (/\{\{[^\n{}]+\}\}|^\s*(?:TODO|TBD|待填写|待补充)\s*$/im.test(text))
       fail(doc.name + ' 有未清理的占位符')
   }
   const focus = context ? 'BC-' + context.toUpperCase().replace(/^BC-/, '') : ''
@@ -105,6 +107,9 @@ export function inspect(root, {stage, final: finalRequested, context, fingerprin
     docs.set(name,doc)
     if (doc.meta.document_type !== type) fail(name + ' 缺少正确的 document_type ' + type)
     for (const issue of doc.issues) fail(name + ' ' + issue)
+    // Legacy designs may already have explicit aliases for bare ID headings.
+    const collision = docs.get('design.md')?.meta.design_layout === '2' ? fail : warn
+    for (const issue of doc.anchorCollisions) collision(name + ' ' + issue)
     if (final) checkPlaceholders(doc)
     if (!fingerprintOnly) {
       const links = (focus || stage < 5) && !name.startsWith('contexts/')
@@ -115,12 +120,14 @@ export function inspect(root, {stage, final: finalRequested, context, fingerprin
   }
 
   // Match tables by required column names; preserve additional project columns.
-  function table(doc, keys, {pattern, empty=false, repeat=false} = {}) {
+  function table(doc, keys, {pattern, empty=false, repeat=false, chapter} = {}) {
     const names = keys.split(' ')
     const found = doc.tables.filter(t => names.every(k => t.columns.includes(k)))
     const label = doc.name + ' 「' + keys + '」'
     if (found.length !== 1) { fail(label + ' 需要唯一表格'); return [] }
     const {columns, rows, line} = found[0]
+    if (chapter && structured && chapterAt(doc,line)!==chapter)
+      fail(label+' 应放在「'+chapter+'」')
     if (new Set(columns).size !== columns.length) fail(label + ' 表头重复')
     if (!empty && !rows.length) fail(label + ' 不能为空')
     const seen = new Set()
@@ -137,11 +144,13 @@ export function inspect(root, {stage, final: finalRequested, context, fingerprin
     })
   }
   const main = read('design.md','technical-design')
+  const structured = main.meta.design_layout === '2'
+  if (main.meta.design_layout !== undefined && !structured) fail('design.md 的 design_layout 版本未知')
   const {design_id: id, version, status} = main.meta
   if (!id || !version || ![...submitted,'设计中','评审修改中'].includes(status))
     fail('design.md 需要 design_id、version 和有效 status')
   const sources = new Map()
-  for (const [key,cell] of table(main,'依据 文件或快照')) {
+  for (const [key,cell] of table(main,'依据 文件或快照',{chapter:phases[0]})) {
     const name = target(cell)
     if (name === '内嵌') { sources.set(key,''); continue }
     if (isAbsolute(name) || /^(?:\w+:|#)/.test(name) || /^(?:\.\/)?(?:progress|verification|design)\.md$/.test(name)) {
@@ -154,7 +163,7 @@ export function inspect(root, {stage, final: finalRequested, context, fingerprin
     } catch { fail('无法读取依据 ' + key + ' ' + name) }
   }
   const requirements = new Set()
-  const baselines = table(main,'需求 依据 验收结果',{pattern:/^(?:ACC|REQ)-\d+$/})
+  const baselines = table(main,'需求 依据 验收结果',{pattern:/^(?:ACC|REQ)-\d+$/,chapter:phases[0]})
   for (const [req,key] of baselines) {
     requirements.add(req)
     const source = sources.get(key)
@@ -201,10 +210,17 @@ export function inspect(root, {stage, final: finalRequested, context, fingerprin
     for (const doc of [main,progress]) checkPlaceholders(doc)
   }
   const report = read('verification.md','verification')
-  const digests = stageDigests(main,report,parts,fingerprint)
+  const digests = stageDigests(main,report,parts,fingerprint,structured)
   const block = managedBlock(report, fail)
-  for (let i=0;i<stage;i++) if (phases[i]) section(main, phases[i], fail, final)
-  const quality = table(main,'质量约束 目标与来源 验证方法',{pattern:/^NFR-\d+$/,empty:!final})
+  if (structured) {
+    // Check only the material ready for confirmation. Future chapters remain scaffolding.
+    const through = final || waiting || current==='已完成' ? stage : 0
+    const nextChapter = checkLayout(main,fail,{through})
+    if (through && !final) checkPlaceholders(main,nextChapter)
+  } else {
+    for (let i=0;i<stage;i++) if (i!==4) section(main,phases[i],fail,final)
+  }
+  const quality = table(main,'质量约束 目标与来源 验证方法',{pattern:/^NFR-\d+$/,empty:!final,chapter:phases[0]})
   const issues = table(progress,'问题 影响 状态 依据与处理',{empty:true,pattern:/^OPEN-\d+$/})
   for (const [code,impact,resolution,note] of issues) {
     if (!['阻塞送审','阻塞实施','跟进'].includes(impact) ||
@@ -235,16 +251,18 @@ export function inspect(root, {stage, final: finalRequested, context, fingerprin
       if (record) previous = record.index
     } else if (i===stage) {
       if (state==='未设计') fail('阶段 '+i+' 尚无可供检查的记录')
-      else if (!waiting) warn('阶段 '+i+' 局部检查，不能代替整阶段人工确认')
+      else if (!waiting && !focus) warn('阶段 '+i+' 局部检查，不能代替整阶段人工确认')
     }
   }
-  const uses = stage>=2 ? table(main,'用例 类型 场景目标 需求',{pattern:/^UC-\d+$/}) : []
+  const uses = stage>=2 ? table(main,'用例 类型 场景目标 需求',{pattern:/^UC-\d+$/,chapter:phases[1]}) : []
   const contexts = new Map()
   if (stage>=3) {
-    for (const [bc,,cell] of table(main,'上下文 职责 详设',{pattern:/^BC-[A-Z][A-Z0-9-]*$/})) {
+    for (const [bc,,cell] of table(main,'上下文 职责 详设',{pattern:/^BC-[A-Z][A-Z0-9-]*$/,chapter:phases[2]})) {
       const f = cell==='本文' ? 'design.md' : target(cell)
+      if (structured && (f==='design.md' || f===cell))
+        fail(bc+' 需要链接独立的上下文详设 contexts/<slug>.md')
       if (f !== 'design.md' && !/^contexts\/[a-z0-9][a-z0-9-]*\.md$/.test(f)) {
-        fail('详设应为「本文」或 contexts/<slug>.md '+bc); continue
+        fail('详设应为'+(structured ? '' : '「本文」或')+' contexts/<slug>.md '+bc); continue
       }
       if ([...contexts.values()].includes(f)) fail('详设重复使用 '+f)
       contexts.set(bc,f)
@@ -252,9 +270,9 @@ export function inspect(root, {stage, final: finalRequested, context, fingerprin
     if (focus && !contexts.has(focus)) fail('未知上下文 '+focus)
     if (contexts.size>1 && [...contexts.values()].includes('design.md')) fail('合并详设仅适用于单一上下文')
   }
-  const decisions = stage>=4 ? table(main,'决策 依据与取舍 结论',{pattern:/^DEC-\d+$/,empty:true}) : []
+  const decisions = stage>=4 ? table(main,'决策 依据与取舍 结论',{pattern:/^DEC-\d+$/,empty:true,chapter:phases[3]}) : []
   const contracts = stage>=5 ? table(main,'契约 类型 提供方 使用方 定义',
-    {pattern:/^CT-[A-Z][A-Z0-9-]*-\d+$/,empty:true}) : []
+    {pattern:/^CT-[A-Z][A-Z0-9-]*-\d+$/,empty:true,chapter:phases[4]}) : []
   if (stage>=5) {
     const progressRows = table(progress,'上下文 进度 下一步或依据')
     for (const [bc,state,note] of progressRows) {
@@ -266,17 +284,24 @@ export function inspect(root, {stage, final: finalRequested, context, fingerprin
       if (focus && bc!==focus) continue
       if (!progressRows.some(r => r[0]===bc)) fail('缺少上下文进度 '+bc)
       if (name === 'design.md') continue
+      if (structured && !main.links.some(l => l.target===name &&
+          chapterAt(main,l.line)===phases[4]))
+        fail('第五章缺少上下文实施约定链接 '+bc)
       const doc = read(name,'context')
       if (doc.meta.context_id!==bc) fail(name+' 上下文编号不符 '+bc)
-      section(doc,'场景详设',fail)
+      if (structured) {
+        const complete = final || waiting || progressRows.some(([id,state]) => id===bc && state==='已完成')
+        checkLayout(doc,fail,{context:true,complete})
+        if (complete && !final) checkPlaceholders(doc)
+      } else section(doc,'场景详设',fail)
     }
     if (!focus) for (const f of files.slice(1))
       if (![...contexts.values()].includes(f)) fail('未登记的详设文件 '+f)
   }
   const traces = stage>=6 ? table(report,'需求 用例 上下文 场景 验证',{repeat:true}) : []
-  checkTrace({main,docs,contexts,requirements,uses,contracts,traces,stage,final,focus,fail})
+  const definitions = checkTrace({main,docs,contexts,requirements,uses,contracts,traces,stage,final,focus,structured,fail})
   if (stage>=6) {
-    const coverage = table(main,'维度 处理 说明或依据')
+    const coverage = table(main,'维度 处理 说明或依据',{chapter:phases[5]})
     for (const key of dimensions)
       if (!coverage.some(r => r[0] === key)) fail('缺少维度说明 '+key)
     for (const [key,mode,reason] of coverage)
@@ -289,9 +314,7 @@ export function inspect(root, {stage, final: finalRequested, context, fingerprin
       for (const id of outside) if (!scope.has(id)) fail(id+' 需要纳入需求或在 V01/V02 写明范围外依据')
       const declared = new Set([...contexts.keys(), ...[...quality,...issues,...decisions,...uses].map(r=>r[0])])
       const bodies = [main,...[...docs.values()].filter(d=>d.name.startsWith('contexts/'))]
-      for (const d of bodies) for (const h of d.headings) {
-        if (/^(SC|VT|CT)-/.test(h.title)) declared.add(h.title)
-      }
+      for (const id of definitions) declared.add(id)
       for (const d of bodies) {
         const ids = d.plain.match(/\b(?:(?:UC|NFR|VT|DEC|OPEN)-\d+|(?:SC|CT)-[A-Z][A-Z0-9-]*-\d+|BC-[A-Z][A-Z0-9-]*)\b/g)
         for (const id of new Set(ids)) if (!declared.has(id)) fail(d.name+' 引用了未定义的编号 '+id)

@@ -1,6 +1,6 @@
 {
   "name": "tech-design-skills",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "从 PRD 到可实施规格，提供设计向导、六阶段创作、设计验证、独立技术评审与增量修订。",
   "repository": "https://github.com/liuchen8886/tech-design-write",
   "keywords": [

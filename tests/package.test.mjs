@@ -101,11 +101,14 @@ test('从入口可达全部指南与输出模板，引用可独立解析', () =>
     seen.add(path)
     const file = join(plugin,path)
     const md = parseMarkdown(readFileSync(file,'utf8'))
-    assert.deepEqual([...md.issues,...checkLinks(file,md)],[],path)
+    // The context template is instantiated one directory below the main document.
+    const output = path==='shared/assets/templates/context.md'
+      ? join(dirname(file),'contexts/context.md') : file
+    assert.deepEqual([...md.issues,...md.anchorCollisions,...checkLinks(output,md)],[],path)
     for (const {target} of md.links) {
       const link = target.split('#')[0]
       if (!link || link.includes(':') || !link.endsWith('.md')) continue
-      const next = relative(plugin,resolve(dirname(file),link))
+      const next = relative(plugin,resolve(dirname(output),link))
       assert.match(next, /^(skills|shared)\//)
       walk(next)
     }

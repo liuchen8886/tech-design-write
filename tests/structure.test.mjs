@@ -91,7 +91,7 @@ for (const [title, file, from, to, diagnostic] of [
   })
 }
 
-test('单上下文排序变更使用内嵌需求、本文详设与外部查询契约，追溯两条需求', t => {
+test('兼容旧版单上下文内嵌需求、本文详设与外部查询契约，追溯两条需求', t => {
   const { dir, save, edit, drop, check } = workspace(t)
   drop('contexts')
   drop('prd.md')
@@ -100,7 +100,9 @@ test('单上下文排序变更使用内嵌需求、本文详设与外部查询�
     assert.match(input, header)
     return input.replace(header, '$&\n' + rows)
   }
-  let body = template(design).replace('{{slug}}', 'sort').replace('{{标题}}', '差旅申请列表稳定排序')
+  let body = template(design).replace('{{slug}}', 'sort').replace('{{系统或功能}}', '差旅申请列表稳定排序')
+    .replace(/^design_layout:.*\n/m, '').replace(/## 上下文详细设计与实施规范[\s\S]*?### 跨上下文契约索引/,'### 契约索引')
+    .replace(/^\{\{本设计[\s\S]*?(?=## 需求基线)/m,'')
   body = add(body, '依据', '| 产品确认 | 内嵌 |')
   body = add(body, '需求', '| REQ-001 | 产品确认 | 最近提交的申请排在顶部 |\n| REQ-002 | 产品确认 | 同时提交时按编号降序 |')
   body = add(body, '质量约束', '| NFR-001 | 复用分页索引 | 比较查询计划 |')

@@ -29,14 +29,22 @@ function metadata(lines, issues) {
 
 function maskBlocks(lines, issues) {
   let fence, comment
+  const diagrams = []
   const masked = lines.map((line, index) => {
     if (fence) {
-      if (fence.close.test(line)) fence = undefined
+      if (fence.close.test(line)) {
+        // A model can be expressed entirely as a diagram. Keep its location,
+        // while its contents stay out of the heading, link and ID parsers.
+        if (fence.diagram && lines.slice(fence.line,index).some(s => s.trim()))
+          diagrams.push(fence.line)
+        fence = undefined
+      }
       return ''
     }
     const open = !comment && /^ {0,3}(`{3,}|~{3,})/.exec(line)
     if (open) {
-      fence = { line: index + 1, close: new RegExp(`^ {0,3}${open[1][0]}{${open[1].length},}\\s*$`) }
+      fence = { line: index + 1, diagram: /^\s*(?:mermaid|plantuml|puml)\b/i.test(line.slice(open[0].length)),
+        close: new RegExp(`^ {0,3}${open[1][0]}{${open[1].length},}\\s*$`) }
       return ''
     }
     let out = ''
@@ -59,7 +67,7 @@ function maskBlocks(lines, issues) {
   })
   if (fence) issues.push(`第 ${fence.line} 行的代码围栏未闭合`)
   if (comment) issues.push(`第 ${comment} 行的 HTML 注释未闭合`)
-  return masked
+  return { lines: masked, diagrams }
 }
 
 function cells(line) {
@@ -139,15 +147,17 @@ function linksIn(text, line) {
 
 export function parseMarkdown(text) {
   const issues = [], headings = [], links = []
-  const anchors = new Set()
+  const anchors = new Set(), explicitAnchors = new Map(), anchorCollisions = []
   const raw = text.replace(/^\uFEFF/, '').split(/\r\n?|\n/)
   const { meta, end } = metadata(raw, issues)
-  const lines = maskBlocks(raw, issues)
+  const { lines, diagrams } = maskBlocks(raw, issues)
   for (let i = end + 1; i < lines.length; i++) {
     const line = i + 1
     const prose = lines[i].replace(/(`+)[^`]*?\1/g, '')
     links.push(...linksIn(prose, line))
     for (const match of prose.matchAll(/<a\b[^>]*?\s(?:name|id)\s*=\s*["']([^"']+)["']/gi)) {
+      if (anchors.has(match[1])) anchorCollisions.push(`第 ${line} 行重复锚点 ${match[1]}`)
+      explicitAnchors.set(match[1],line)
       anchors.add(match[1])
     }
     const heading = /^ {0,3}(#{1,6})\s+(.+)/.exec(lines[i])
@@ -157,11 +167,13 @@ export function parseMarkdown(text) {
     const slug = title.replace(/<[^>]*>/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
       .trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}_ -]/gu, '').replaceAll(' ', '-')
     let anchor = slug, suffix = 0
+    if (explicitAnchors.has(slug)) anchorCollisions.push(`第 ${line} 行标题与显式锚点重复 ${slug}`)
     while (anchors.has(anchor)) anchor = slug + '-' + ++suffix
     anchors.add(anchor)
   }
   const tables = readTables(lines, end + 1, issues)
-  return { meta, headings, tables, links, anchors, issues, plain: lines.join('\n') }
+  return { meta, frontmatterEnd: end+1, headings, tables, links, anchors, explicitAnchors,
+    anchorCollisions, diagrams, issues, plain: lines.join('\n') }
 }
 
 export function checkLinks(file, parsed) {

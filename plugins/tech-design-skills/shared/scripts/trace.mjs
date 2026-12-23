@@ -1,8 +1,10 @@
+import { chapterAt, checkStableAnchor, hasContent, phases } from './layout.mjs'
+
 const ids = (value = '') => value.split(/[,，]/).map(s => s.trim())
 const localId = /^(SC|CT)-([A-Z][A-Z0-9-]*)-\d+$/
 const owner = id => 'BC-' + localId.exec(id)?.[2]
 
-export function checkTrace({ main, docs, contexts, requirements, uses, contracts, traces, stage, final, focus, fail }) {
+export function checkTrace({ main, docs, contexts, requirements, uses, contracts, traces, stage, final, focus, structured, fail }) {
   if (stage < 2 && !final && !focus) return
   const byUse = new Map()
   const covered = new Set()
@@ -22,34 +24,48 @@ export function checkTrace({ main, docs, contexts, requirements, uses, contracts
   const definitions = new Set(), withScenarios = new Set()
   const selected = focus ? [focus] : [...contexts.keys()]
   const files = new Set(selected.map(bc => contexts.get(bc)))
-  if (full) files.add('design.md')
+  if (full || structured) files.add('design.md')
   for (const file of files) {
     const doc = file === 'design.md' ? main : docs.get(file)
     if (!doc) continue // Missing files are reported by the document checker.
-    const lines = doc.plain.split('\n')
     for (const [index, heading] of doc.headings.entries()) {
-      const { title: id, line, level } = heading
+      const { title, line, level } = heading
+      const named = /^(.+?)（((?:SC|CT|VT)-[^（）]+)）$/.exec(title)
+      const id = named?.[2] ?? title
       const at = `${file} 第 ${line} 行`
       if (/^VT-/.test(id)) {
         if (!full) continue
-        if (file !== 'design.md' || level !== 4 || !/^VT-\d+$/.test(id)) {
-          fail(`${at} 验证场景须在 design.md 用独占标题 #### VT-001 定义`)
+        if (file !== 'design.md' || level !== 4 || !/^VT-\d+$/.test(id) ||
+            (structured && chapterAt(doc,line) !== phases[5])) {
+          fail(`${at} 验证场景须在 design.md 交付与验证中用 H4 定义 VT 编号`)
           continue
         }
       } else if (/^(SC|CT)-/.test(id)) {
         if (level !== 3 || !localId.test(id)) {
-          fail(`${at} 场景或契约须用独占标题 ### SC-上下文-编号 或 ### CT-上下文-编号 定义`)
+          fail(`${at} 场景或契约须用 H3 和有效的 SC 或 CT 编号定义`)
           continue
         }
+        if (structured) {
+          const chapter = id.startsWith('SC-') ? '场景详设' : '接口契约'
+          if (!named || !named[1].trim()) fail(`${at} 需要语义标题「名称（${id}）」`)
+          if (file === 'design.md' || chapterAt(doc,line) !== chapter)
+            fail(`${at} ${id} 应放在上下文的「${chapter}」`)
+        }
         const bc = owner(id)
-        if (focus && focus !== bc) continue
+        if (focus && focus !== bc && file==='design.md' && !structured) continue
         if (contexts.get(bc) !== file) fail(`${at} ${id} 应定义在 ${bc} 的详设中`)
         if (id.startsWith('SC-')) withScenarios.add(bc)
-      } else continue
+      } else {
+        if (structured && /\b(?:SC|CT)-[A-Z][A-Z0-9-]*-\d+\b/.test(title))
+          fail(`${at} 请用语义标题「名称（SC 或 CT 编号）」`)
+        continue
+      }
+      if (named && (structured || doc.explicitAnchors.has(id.toLowerCase())))
+        checkStableAnchor(doc,heading,id,fail)
       if (definitions.has(id)) fail(`${at} 重复定义 ${id}`)
       definitions.add(id)
-      const next = doc.headings[index + 1]
-      if (!lines.slice(line, next ? next.line - 1 : undefined).join('').trim()) fail(`${at} ${id} 缺少正文`)
+      const next = doc.headings.slice(index+1).find(h => h.level <= level)
+      if (!hasContent(doc,line,next?.line)) fail(`${at} ${id} 缺少正文`)
     }
   }
   for (const bc of selected) if (!withScenarios.has(bc)) fail(`${bc} 缺少 SC 场景详设`)
@@ -99,4 +115,5 @@ export function checkTrace({ main, docs, contexts, requirements, uses, contracts
   for (const id of definitions) {
     if (!id.startsWith('CT-') && !mapped.has(id)) fail(`${id} 缺少需求追溯`)
   }
+  return definitions
 }

@@ -82,12 +82,12 @@ PRD 格式不限。已有验收编号会沿用，缺少编号时会建立原文�
 
 | 阶段 | 这一步要回答的问题 |
 | --- | --- |
-| 1. 需求与现状 | 谁要达成什么结果？已有实现、约束、非目标和验收依据是什么？ |
+| 1. 需求基线 | 谁要达成什么结果？已有实现、约束、非目标和验收依据是什么？ |
 | 2. 业务架构与行为 | 哪些是用户操作，哪些是必要的支撑用例？状态如何变化，失败或并发时用户看到什么？ |
 | 3. 领域与系统上下文 | 哪个限界上下文拥有规则和数据？系统之间依赖什么契约？ |
 | 4. 技术架构与选型 | 仓库、模块、运行链路和数据如何组织？关键方案为何能满足性能、稳定性和扩展性要求？ |
-| 5. 详细设计 | 各上下文如何逐场景处理接口、存储、事件和异常？哪些契约需要共享？ |
-| 6. 整体验证 | 每条需求能否追溯到可观察的验证结果？上线、回滚、监控和故障恢复是否可行？ |
+| 5. 上下文详细设计与实施规范 | 共同遵守哪些实施规范？各上下文如何逐场景处理接口、存储、事件和异常？哪些契约需要共享？ |
+| 6. 交付与验证 | 每条需求能否追溯到可观察的验证结果？上线、回滚、监控和故障恢复是否可行？ |
 
 新系统先划分能力与边界，存量变更先查代码、测试与历史决策。每阶段回查 PRD 并实际运行阶段校验，第五阶段逐个检查上下文。用 DDD 战略设计明确职责和边界，代码可以按项目需要选择战术模式。**先按限界上下文拆分详设，再在上下文内逐场景推进。** 共享契约由提供方维护一份，其他场景引用。业务指标、系统指标和质量约束贯穿各阶段。
 
@@ -111,17 +111,21 @@ PRD 格式不限。已有验收编号会沿用，缺少编号时会建立原文�
 
 ### 评审时从哪里读
 
-默认每项交付放在 `docs/tech-design/<feature-slug>/`。简单的单上下文变更可以像[列表稳定排序](tests/fixtures/sorting/design.md)一样，将详设写在主文档中。
+默认每项交付放在 `docs/tech-design/<feature-slug>/`。从[主文档模板](plugins/tech-design-skills/shared/assets/templates/design.md)起稿，六章与上表逐一对应。第四章解释架构和选型，第五章汇总公共实施规范、各上下文实施约定及跨上下文契约索引。第六章给出系统级验收和交付方案。
+
+第五阶段为每个限界上下文创建一份[详设](plugins/tech-design-skills/shared/assets/templates/context.md)，单一上下文也独立成文。模板内的相对链接按输出位置 `contexts/<slug>.md` 解析。七章依次说明职责与边界、业务规则与核心机制、场景详设、领域模型与状态、数据模型与持久化、接口契约、质量约束与实施验证。用三列导航找到所需章节，再沿稳定编号查看权威定义。具体主题按业务需要增减，详见[设计文档组织规范](plugins/tech-design-skills/shared/references/document-organization.md)。
 
 | 文件 | 读者和用途 |
 | --- | --- |
-| [design.md](tests/fixtures/withdrawal/design.md) | 评审人与实施者从这里看范围、架构、关键决策、契约索引和验证场景 |
-| [contexts/approval.md](tests/fixtures/withdrawal/contexts/approval.md)、[contexts/todo.md](tests/fixtures/withdrawal/contexts/todo.md) | 分别查看审批和待办的场景、状态、数据及失败处理 |
-| [verification.md](tests/fixtures/withdrawal/verification.md) | 逐条核对需求追溯、内容复核证据、自动校验结果和人工评审记录 |
-| [progress.md](tests/fixtures/withdrawal/progress.md) | 恢复进度，核对阶段确认记录、待决问题、意见处置和下一步 |
+| [design.md](tests/fixtures/quota/design.md) | 从差旅撤回的需求和架构进入[实施规范与契约索引](tests/fixtures/quota/design.md#上下文详细设计与实施规范) |
+| [contexts/approval.md](tests/fixtures/quota/contexts/approval.md)、[contexts/budget.md](tests/fixtures/quota/contexts/budget.md) | 分别查看审批和预算的规则、状态、持久化、契约和联调样例 |
+| [verification.md](tests/fixtures/quota/verification.md) | 逐条核对需求追溯、内容复核证据、自动校验结果和人工评审记录 |
+| [progress.md](tests/fixtures/quota/progress.md) | 恢复进度，核对阶段确认记录、待决问题、意见处置和下一步 |
 | [reviews/1.1-01.md](plugins/tech-design-skills/shared/assets/templates/review.md)（可选） | 保存某版某轮的 AI 意见快照，链接展示模板。每轮新建，不覆盖历史意见 |
 
-例如，[撤回需求 ACC-0003](tests/fixtures/withdrawal/prd.md) 要求待办故障时仍能撤回。评审人可以沿着[审批发布撤回事件](tests/fixtures/withdrawal/contexts/approval.md#sc-approval-003) → [待办重试与去重](tests/fixtures/withdrawal/contexts/todo.md#sc-todo-001) → [故障恢复验证 VT-003](tests/fixtures/withdrawal/design.md#vt-003) 检查方案。如果 PRD 没有约定撤回与审批同时发生时谁赢，Skill 会先请产品确认这条规则。
+例如，[ACC-0008](tests/fixtures/quota/prd.md) 要求重复投递只释放一次额度。评审人可以沿着[审批的撤回事件契约](tests/fixtures/quota/contexts/approval.md#ct-approval-001) → [预算的释放场景](tests/fixtures/quota/contexts/budget.md#sc-budget-001) → [额度占用表](tests/fixtures/quota/contexts/budget.md#额度占用budget_hold) → [重试与乱序验收](tests/fixtures/quota/design.md#vt-002) 核对去重是否成立。
+
+新稿由主模板写入 `design_layout: "2"`。无此标记的旧稿按原结构续写和检查，包括[内嵌详设的排序样例](tests/fixtures/sorting/design.md)。如需迁移，保留编号和历史锚点，更新链接，从最早受影响的阶段重新核对并取得确认。
 
 ## 校验与送审
 
@@ -266,11 +270,12 @@ $code-review 对照实现前提交 <SHA> 和 docs/tech-design/withdrawal/design.
 
 ```sh
 node --test tests/*.test.mjs
+node scripts/design-check.mjs tests/fixtures/quota --final
 node scripts/design-check.mjs tests/fixtures/withdrawal --final
 node scripts/design-check.mjs tests/fixtures/sorting --final
 python3 scripts/package-plugin.py
 ```
 
-[撤回样例](tests/fixtures/withdrawal/design.md)处于「设计中」，[排序样例](tests/fixtures/sorting/design.md)处于「待评审」。两者均未取得人工评审结论。上面的实施提示词演示实际项目通过评审后的用法。
+[额度样例](tests/fixtures/quota/design.md)使用新模板。旧版[撤回样例](tests/fixtures/withdrawal/design.md)与额度样例处于「设计中」，[排序样例](tests/fixtures/sorting/design.md)处于「待评审」。三者均使用模拟阶段确认，均未取得人工评审结论。上面的实施提示词演示实际项目通过评审后的用法。
 
 更多资料见[入口与权限](plugins/tech-design-skills/shared/references/workflow.md)、[文件格式和命令](plugins/tech-design-skills/shared/references/schema.md)、[设计共识](docs/skill-design.md)、[术语表](GLOSSARY.md)和[验收记录](docs/acceptance.md)。

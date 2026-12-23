@@ -11,8 +11,8 @@ description: 根据 PRD、已确认需求或已有规格，新建或续写供技
 
 ## 找到起点
 
-- 先读[文件与编号约定](../../shared/references/schema.md)。沿用用户指定位置和项目约定，缺省为 `docs/tech-design/<feature-slug>/`。已有 `to-spec` 或其他规格可以作为需求来源。
-- 新建时从阶段 1 开始，按[主文档](../../shared/assets/templates/design.md)、[进度](../../shared/assets/templates/progress.md)、[验证报告](../../shared/assets/templates/verification.md)创建骨架，随阶段逐步展开。不要覆盖已有设计。
+- 先读[设计文档组织规范](../../shared/references/document-organization.md)和[文件与编号约定](../../shared/references/schema.md)。沿用用户指定位置和项目约定，缺省为 `docs/tech-design/<feature-slug>/`。已有 `to-spec` 或其他规格可以作为需求来源。
+- 新建时从阶段 1 开始，按[主文档](../../shared/assets/templates/design.md)、[进度](../../shared/assets/templates/progress.md)、[验证报告](../../shared/assets/templates/verification.md)创建六章空骨架，维护三列导航、关联文档和评审记录链接。随阶段逐步展开。不要覆盖已有设计。
 - 续写时按[恢复规则](../../shared/references/change-management.md)核实进度、PRD 原文、最新代码和已决记录。先解决已发现的依赖变化。既有基线有实质变动时指出影响，按用户的修订范围处理。仅分析、正式修订或验证等请求遵从[入口与权限](../../shared/references/workflow.md)，不重新生成全文。
 
 ## 每一步怎么推进
@@ -30,7 +30,7 @@ description: 根据 PRD、已确认需求或已有规格，新建或续写供技
 | 2 | [业务架构与行为](../../shared/references/business-design.md)。外显与隐含支撑用例可回查，主路径、异常、状态、非法转换和竞争结果有依据或已登记缺口 |
 | 3 | [领域与系统上下文](../../shared/references/domain-design.md)。统一语言、子域、限界上下文、映射关系、数据权属和系统依赖明确。必须解释业务一致性与事件含义，代码可自行选择战术模式 |
 | 4 | [技术架构与选型](../../shared/references/architecture-design.md)。仓库、包、依赖方向、运行链路、数据归属与协作责任落实。每个核心难点由反例引出，真实选项有取舍、正确性依据和验证方案 |
-| 5 | [按上下文详细设计](../../shared/references/detailed-design.md)。用[详设模板](../../shared/assets/templates/context.md)逐场景推演，按[图表规范](../../shared/references/diagrams.md)优先用 UML 图讲清复杂交互、状态、分支和结构。正文只补充图外信息。共享定义一处维护。涉及存储读[数据指南](../../shared/references/data-design.md)，涉及接口或事件读[契约指南](../../shared/references/contract-design.md)。逐个上下文复核后，对齐端到端成功条件、冲突与恢复责任 |
+| 5 | [按上下文详细设计](../../shared/references/detailed-design.md)。在主稿第五章维护公共实施规范、实施约定与契约索引。每个上下文独立成文，按七个固定维度归档，场景和契约用语义标题及稳定锚点。用[详设模板](../../shared/assets/templates/context.md)逐场景推演，按[图表规范](../../shared/references/diagrams.md)优先用 UML 图讲清复杂交互、状态、分支和结构。正文只补充图外信息。共享定义一处维护。涉及存储读[数据指南](../../shared/references/data-design.md)，涉及接口或事件读[契约指南](../../shared/references/contract-design.md)。逐个上下文复核后，对齐端到端成功条件、冲突与恢复责任 |
 | 6 | [整体验证](../../shared/references/verification.md)。完成双向追溯、V01～V12、场景推演、上线与回滚。跨上下文或高风险设计做独立 AI 实施模拟。记录实际证据和剩余问题，单独请求第六阶段确认 |
 
 ## 完稿与交付

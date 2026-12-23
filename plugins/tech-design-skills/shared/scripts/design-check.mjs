@@ -45,6 +45,8 @@ function run() {
     'INFO '+(result.summary || '校验输入')+'，FAIL '+errors.length+'，WARN '+warnings.length
   ]
   console.log(lines.join('\n'))
+  if (opt.context && !errors.length)
+    console.log('INFO 仅核对指定上下文及相关契约，仍需整阶段检查与人工确认。')
   if (opt.stage && !errors.length && result.current==='待确认') {
     console.log('INFO 阶段 '+opt.stage+' 待人工确认，阶段指纹 '+result.stageDigest)
     console.log('INFO 请展示本阶段成果并等待人工确认。检查通过不授权继续或送审。')
