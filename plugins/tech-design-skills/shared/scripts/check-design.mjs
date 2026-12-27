@@ -2,6 +2,8 @@ import { readFileSync, readdirSync, existsSync, lstatSync, statSync } from 'node
 import { join, isAbsolute } from 'node:path'
 import { createHash } from 'node:crypto'
 import { parseMarkdown, checkLinks } from './markdown.mjs'
+import { evidenceChapters } from './impact.mjs'
+import { revision } from './revision.mjs'
 import { checkTrace } from './trace.mjs'
 import { chapterAt, checkLayout, phases } from './layout.mjs'
 
@@ -80,12 +82,11 @@ function stageDigests(main, report, parts, fingerprint, structured) {
     .map(h => body(main,h.title))
   digests.push(sha(JSON.stringify([baseline,draft,parts.filter(([kind,name]) =>
     kind === 'design' && name !== 'design.md')])))
-  const evidence = ['验证范围与依据','需求追溯','内容校验','场景推演','AI 实施模拟','风险与遗留问题']
-  digests.push(sha(JSON.stringify([fingerprint,...evidence.map(title => body(report,title))])))
+  digests.push(sha(JSON.stringify([fingerprint,...evidenceChapters.map(title => body(report,title))])))
   return digests
 }
 
-export function inspect(root, {stage, final: finalRequested, context, fingerprintOnly}) {
+export function inspect(root, {stage, final: finalRequested, context, fingerprintOnly, impact, saveBaseline}) {
   let final = finalRequested
   const errors = [], warnings = [], docs = new Map()
   const fail = m => { errors.push(m) }
@@ -111,7 +112,7 @@ export function inspect(root, {stage, final: finalRequested, context, fingerprin
     const collision = docs.get('design.md')?.meta.design_layout === '2' ? fail : warn
     for (const issue of doc.anchorCollisions) collision(name + ' ' + issue)
     if (final) checkPlaceholders(doc)
-    if (!fingerprintOnly) {
+    if (!fingerprintOnly && !impact) {
       const links = (focus || stage < 5) && !name.startsWith('contexts/')
         ? doc.links.filter(l => !l.target.startsWith('contexts/')) : doc.links
       for (const issue of checkLinks(path, {...doc, links})) fail(name + ' ' + issue)
@@ -149,9 +150,10 @@ export function inspect(root, {stage, final: finalRequested, context, fingerprin
   const {design_id: id, version, status} = main.meta
   if (!id || !version || ![...submitted,'设计中','评审修改中'].includes(status))
     fail('design.md 需要 design_id、version 和有效 status')
-  const sources = new Map()
+  const sources = new Map(), sourcePaths = new Map()
   for (const [key,cell] of table(main,'依据 文件或快照',{chapter:phases[0]})) {
     const name = target(cell)
+    sourcePaths.set(key,name)
     if (name === '内嵌') { sources.set(key,''); continue }
     if (isAbsolute(name) || /^(?:\w+:|#)/.test(name) || /^(?:\.\/)?(?:progress|verification|design)\.md$/.test(name)) {
       fail(key + ' 应使用独立的相对文件路径，或把已确认基线写入正文并标「内嵌」'); continue
@@ -179,9 +181,17 @@ export function inspect(root, {stage, final: finalRequested, context, fingerprin
     else for (const f of readdirSync(dir).sort()) if (f.endsWith('.md')) files.push('contexts/'+f)
   }
   const parts = [...sources].map(([key,buf]) => ['source',key,sha(buf)])
+  const contextText = new Map()
   for (const f of files) {
-    const data = f === 'design.md' ? withStatus(main.text,'') : readFileSync(join(root,f))
-    parts.push(['design',f,sha(data)])
+    if (f === 'design.md') {
+      parts.push(['design',f,sha(withStatus(main.text,''))])
+    } else {
+      const path = join(root,f)
+      if (!lstatSync(path).isFile()) { fail(f+' 不是普通文件'); continue }
+      const data = readFileSync(path)
+      if (impact || saveBaseline) contextText.set(f,data.toString())
+      parts.push(['design',f,sha(data)])
+    }
   }
   const fingerprint = sha(JSON.stringify(parts))
   if (fingerprintOnly) return {errors,warnings,fingerprint}
@@ -203,7 +213,7 @@ export function inspect(root, {stage, final: finalRequested, context, fingerprin
     {pattern:/^[1-6]$/,empty:true,repeat:true})
   const current = stages.find(r => Number(r[0]) === stage)?.[1]
   // Run the substantive final checks before asking the human about stage 6.
-  const waiting = current === '待确认' && !focus
+  const waiting = current === '待确认' && !focus && !impact
   const requireAll = final || submitted.has(status)
   if (stage === 6 && waiting && !final) {
     final = true
@@ -211,6 +221,17 @@ export function inspect(root, {stage, final: finalRequested, context, fingerprin
   }
   const report = read('verification.md','verification')
   const digests = stageDigests(main,report,parts,fingerprint,structured)
+  const latest = new Map()
+  for (const [index,[number,digest,verdict,evidence]] of confirmations.entries()) {
+    if (!/^[a-f0-9]{64}$/.test(digest) || !['确认','退回'].includes(verdict) ||
+        blank(evidence) || /^(?:待确认|未确认|无|自动通过|AI 确认|已确认|确认|通过)$/i.test(evidence))
+      fail('阶段 '+number+' 缺少有效的阶段指纹、人工结论或确认依据')
+    latest.set(Number(number),{index,digest,verdict})
+  }
+  const change = revision({main,progress,report,parts,contextText,sourcePaths,sources,digests,fingerprint,structured,
+    confirmations,latest,fail,impact,saveBaseline,stage,final,requireAll,waiting,current,focus})
+  if (impact) return {errors,warnings,change}
+  if (change?.deliveryDigest) digests[5] = change.deliveryDigest
   const block = managedBlock(report, fail)
   if (structured) {
     // Check only the material ready for confirmation. Future chapters remain scaffolding.
@@ -230,13 +251,6 @@ export function inspect(root, {stage, final: finalRequested, context, fingerprin
       fail(code+' 未解决，'+impact)
     else warn(code+' '+impact+'，处理意见见 progress.md')
   }
-  const latest = new Map()
-  for (const [index,[number,digest,verdict,evidence]] of confirmations.entries()) {
-    if (!/^[a-f0-9]{64}$/.test(digest) || !['确认','退回'].includes(verdict) ||
-        blank(evidence) || /^(?:待确认|未确认|无|自动通过|AI 确认|已确认|确认|通过)$/i.test(evidence))
-      fail('阶段 '+number+' 缺少有效的阶段指纹、人工结论或确认依据')
-    latest.set(Number(number),{index,digest,verdict})
-  }
   let previous = -1
   for (let i=1; i<=6; i++) {
     const [,state,note] = stages.find(r => Number(r[0]) === i) ?? []
@@ -246,6 +260,7 @@ export function inspect(root, {stage, final: finalRequested, context, fingerprin
       const record = latest.get(i)
       if (state!=='已完成' || record?.verdict!=='确认')
         fail('阶段 '+i+' 尚未完成人工确认，不能进入后续阶段或送审')
+      else if (change?.carried.has(i)) continue
       else if (record.digest!==digests[i-1] || record.index<=previous)
         fail('阶段 '+i+' 人工确认已失效，请核对阶段指纹和确认顺序后重新确认')
       if (record) previous = record.index
@@ -339,6 +354,7 @@ export function inspect(root, {stage, final: finalRequested, context, fingerprin
       const [, ,result,evidence] = current ?? []
       if (!['通过','沿用通过'].includes(result) || blank(evidence)) fail('缺少当前版本、指纹对应的人工评审通过记录')
       if (result==='沿用通过') {
+        if (change?.plan && change.plan.level!=='L0') fail('实质修订需要新的整体技术评审结论')
         const origin = evidence.match(/\b[a-f0-9]{64}\b/)?.[0]
         const last = reviews.filter(([v,h])=>v===version && h===origin).at(-1)
         if (!last || origin===fingerprint || last[2]!=='通过' || blank(last[3]) ||
@@ -347,7 +363,7 @@ export function inspect(root, {stage, final: finalRequested, context, fingerprin
       }
     }
   }
-  return {errors,warnings,fingerprint,status,main,progress,report,block,receipt,
+  return {errors,warnings,fingerprint,status,main,progress,report,block,receipt,change,
     stageDigest: digests[stage-1], current,
     summary: `需求 ${requirements.size}，用例 ${uses.length}，上下文 ${contexts.size}，质量约束 ${quality.length}，追溯 ${traces.length}`}
 }

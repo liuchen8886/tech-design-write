@@ -35,6 +35,7 @@ description: 根据 PRD、已确认需求或已有规格，新建或续写供技
 
 ## 完稿与交付
 
+- 初稿第六阶段确认登记且 `--final` 通过后，用 `--save-baseline` 在进度中[建立修订基线](../../shared/references/incremental-verification.md#建立可比较的基线)，保存可定位的原始资料和证据。续写已进入修订的稿件按[修订入口](../tech-design-revise/SKILL.md)恢复计划。
 - 每阶段复用同一套[验证与送审规则](../../shared/references/verification.md)，无需用户另行调用验证入口。请求只是写评审稿时完成复核、报告送审条件并保留草稿。跨上下文或高风险场景缺少独立环境时，按指南说明替代方法与局限。
 - 六阶段确认完整且明确要求送审、条件具备时，实际执行 `--final --submit`，成功后再次 `--final`。未执行、执行失败或只有局部通过均不能进入待评审。禁止手填凭据或自行批准。送审后仍要由人整体评审跨阶段、跨上下文的一致性。
 - 给出入口、版本、状态、需求覆盖、验证结果与遗留项。按[交接规则](../../shared/references/workflow.md#交接实施)说明后续选项。可用 `grilling`、`domain-modeling` 和 `research` 辅助澄清与选型，仅在授权实验时使用原型。

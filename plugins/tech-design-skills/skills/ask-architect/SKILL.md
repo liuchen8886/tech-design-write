@@ -14,6 +14,7 @@ description: 根据业务目标、现有需求、设计进度和评审状态，�
 | 当前情境 | 优先建议 |
 | --- | --- |
 | 缺少确认的目标或规则 | 用[创作](../tech-design-write/SKILL.md)整理最小需求基线。若已安装，可选 `grill-with-docs` 澄清 |
+| 有正在进行的修订或局部改动 | 用只读 `--impact` 结合[增量验证规则](../../shared/references/incremental-verification.md)区分需重新确认的阶段和可沿用的阶段。方案或范围有缺口推荐修订，单独复验推荐验证 |
 | [阶段确认](../../shared/references/verification.md#阶段人工确认)缺失、失效或被退回 | 优先回到最早有缺口的阶段。建议创作或修订入口展示待确认成果、解决反馈。不要建议直接跳到后续阶段或替用户预写同意意见 |
 | 有 PRD 或原设计未写完，基线未发生实质变化 | [新建或续写](../tech-design-write/SKILL.md)，给出具体阶段和待决项 |
 | 已有设计，需求、技术约束或评审意见有变化 | [修订](../tech-design-revise/SKILL.md)先比对影响。没有旧依据时先定位原稿 |
